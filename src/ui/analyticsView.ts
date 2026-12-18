@@ -5,7 +5,7 @@ import {
 } from '../core/analytics';
 import type { PlannerStore } from '../state/store';
 import { triggerFileDownload } from '../storage/fileAdapter';
-import { copyToClipboard, el, icons } from './dom';
+import { copyToClipboard, el, icons, projectToneClass } from './dom';
 
 export function renderAnalyticsView(store: PlannerStore): HTMLElement {
   const state = store.getState();
@@ -19,7 +19,7 @@ export function renderAnalyticsView(store: PlannerStore): HTMLElement {
     el(
       'div',
       { class: 'section-toolbar' },
-      el('h2', { class: 'section-title' }, `Analytics & Completion Tables · ${a.weekKey}`),
+      el('h2', { class: 'page-title' }, `Analytics & Completion Tables · ${a.weekKey}`),
       el(
         'div',
         { class: 'row-gap' },
@@ -65,28 +65,28 @@ export function renderAnalyticsView(store: PlannerStore): HTMLElement {
     { class: 'kpi-grid' },
     el(
       'div',
-      { class: 'kpi-card' },
+      { class: 'kpi-card kpi-blue' },
       el('div', { class: 'kpi-label' }, 'Daily Plan Completion'),
       el('div', { class: 'kpi-value' }, `${a.totals.completionPct}%`),
       el('div', { class: 'kpi-sub' }, `${a.totals.done} of ${a.totals.planned - a.totals.dropped} active planned`),
     ),
     el(
       'div',
-      { class: 'kpi-card' },
+      { class: 'kpi-card kpi-indigo' },
       el('div', { class: 'kpi-label' }, 'Weekly Goals'),
       el('div', { class: 'kpi-value' }, `${a.weeklyGoals.completionPct}%`),
       el('div', { class: 'kpi-sub' }, `${a.weeklyGoals.done} of ${a.weeklyGoals.total - a.weeklyGoals.dropped} goals done`),
     ),
     el(
       'div',
-      { class: 'kpi-card' },
+      { class: 'kpi-card kpi-teal' },
       el('div', { class: 'kpi-label' }, 'Unplanned / EOD Done'),
       el('div', { class: 'kpi-value' }, `+${a.totals.adHocEod}`),
       el('div', { class: 'kpi-sub' }, `${a.totals.carried} carried forward`),
     ),
     el(
       'div',
-      { class: 'kpi-card' },
+      { class: 'kpi-card kpi-violet' },
       el('div', { class: 'kpi-label' }, 'Active Projects'),
       el('div', { class: 'kpi-value' }, String(a.totals.activeProjects)),
       el('div', { class: 'kpi-sub' }, `${a.assignees.length} team assignee(s) tagged`),
@@ -138,7 +138,7 @@ export function renderAnalyticsView(store: PlannerStore): HTMLElement {
     el(
       'section',
       { class: 'card' },
-      el('div', { class: 'card-header' }, el('h3', { class: 'section-title' }, 'Day-by-Day Progress')),
+      el('div', { class: 'card-header' }, el('h3', { class: 'card-title-sm' }, 'Day-by-Day Progress')),
       el('div', { class: 'card-body table-wrap' }, dayTable),
     ),
   );
@@ -176,7 +176,7 @@ export function renderAnalyticsView(store: PlannerStore): HTMLElement {
                 el(
                   'tr',
                   null,
-                  el('td', null, el('span', { class: 'chip' }, p.project)),
+                  el('td', null, el('span', { class: `chip ${projectToneClass(p.project)}` }, p.project)),
                   el('td', { class: 'num' }, p.total),
                   el('td', { class: 'num' }, p.planned),
                   el('td', { class: 'num' }, p.adHoc),
@@ -194,7 +194,7 @@ export function renderAnalyticsView(store: PlannerStore): HTMLElement {
     el(
       'section',
       { class: 'card' },
-      el('div', { class: 'card-header' }, el('h3', { class: 'section-title' }, 'Project Breakdown')),
+      el('div', { class: 'card-header' }, el('h3', { class: 'card-title-sm' }, 'Project Breakdown')),
       el('div', { class: 'card-body' }, projBody),
     ),
   );
@@ -244,7 +244,7 @@ export function renderAnalyticsView(store: PlannerStore): HTMLElement {
     el(
       'section',
       { class: 'card' },
-      el('div', { class: 'card-header' }, el('h3', { class: 'section-title' }, 'Team / Assignee Follow-ups')),
+      el('div', { class: 'card-header' }, el('h3', { class: 'card-title-sm' }, 'Team / Assignee Follow-ups')),
       el('div', { class: 'card-body' }, assigneeBody),
     ),
   );

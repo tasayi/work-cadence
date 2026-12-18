@@ -13,68 +13,77 @@
   box-shadow: var(--shadow-sm);
 }
 
+.topbar::before {
+  content: '';
+  display: block;
+  height: 3px;
+  background: linear-gradient(90deg, var(--indigo) 0%, var(--accent) 38%, var(--teal) 72%, var(--violet) 100%);
+}
+
 .topbar-inner {
-  max-width: 1120px;
+  max-width: 1140px;
   margin: 0 auto;
-  padding: 10px 18px;
+  padding: 11px 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 16px;
   justify-content: space-between;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .brand {
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.02em;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.03em;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--text);
 }
 
 .brand-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--indigo), var(--teal));
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
 }
 
 .week-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   position: relative;
 }
 
 .week-label-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 7px;
+  padding: 6px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--text);
-  font-weight: 600;
-  font-size: 13px;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  font-weight: 700;
+  font-size: 13.5px;
   cursor: pointer;
 }
 
 .week-label-btn:hover {
-  background: var(--surface-hover);
+  border-color: var(--indigo);
 }
 
 .week-range-text {
   color: var(--text-muted);
-  font-weight: 400;
+  font-weight: 500;
+  font-size: 12.5px;
 }
 
 .nav-tabs {
@@ -92,10 +101,11 @@
   background: transparent;
   color: var(--text-muted);
   font-size: 13px;
-  font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 4px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 5px;
   cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
 .nav-tab:hover {
@@ -104,26 +114,26 @@
 }
 
 .nav-tab.active {
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
   box-shadow: var(--shadow-sm);
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .main-container {
-  max-width: 1120px;
+  max-width: 1140px;
   width: 100%;
   margin: 0 auto;
-  padding: 18px 18px 60px;
+  padding: 22px 20px 64px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .section-toolbar {
@@ -137,28 +147,54 @@
 .section-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Clear typographic hierarchy */
+.page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.card-title-sm {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .section-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 @media (max-width: 820px) {

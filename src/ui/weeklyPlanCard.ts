@@ -1,7 +1,12 @@
 import { parseWeekKey } from '../core/calendar';
-import { appendTaskToSection, normalizeSectionMarkdown, parseSection } from '../core/parser';
+import {
+  appendHeadingToSection,
+  appendTaskToSection,
+  normalizeSectionMarkdown,
+  parseSection,
+} from '../core/parser';
 import type { PlannerStore } from '../state/store';
-import { copyToClipboard, el, icons } from './dom';
+import { copyToClipboard, el, icons, projectToneClass } from './dom';
 
 export function renderWeeklyPlanCard(store: PlannerStore): HTMLElement {
   const state = store.getState();
@@ -17,15 +22,27 @@ export function renderWeeklyPlanCard(store: PlannerStore): HTMLElement {
   const active = parsed.items.length - dropped;
   const pct = active > 0 ? Math.round((done / active) * 100) : 0;
 
+  const progressFill = el('div', { class: 'mini-progress-fill weekly-fill' });
+  progressFill.style.width = `${pct}%`;
+
   const header = el(
     'div',
-    { class: 'card-header' },
+    { class: 'card-header weekly-header' },
     el(
       'div',
       { class: 'section-title-row' },
-      el('h2', { class: 'section-title' }, `Top-Level Weekly Plan · Week ${weekNumber}`),
+      el('h2', { class: 'card-title' }, `Week ${weekNumber} · Top-Level Plan`),
       parsed.items.length > 0
-        ? el('span', { class: `badge${pct === 100 ? ' badge-done' : ' badge-accent'}` }, `${done}/${active} · ${pct}%`)
+        ? el(
+            'div',
+            { class: 'row-gap' },
+            el('div', { class: 'mini-progress', title: `${pct}% complete` }, progressFill),
+            el(
+              'span',
+              { class: `badge${pct === 100 ? ' badge-done' : ' badge-indigo'}` },
+              `${done}/${active} · ${pct}%`,
+            ),
+          )
         : null,
     ),
     el(
@@ -80,7 +97,8 @@ export function renderWeeklyPlanCard(store: PlannerStore): HTMLElement {
   if (mode === 'edit') {
     const ta = el('textarea', {
       class: 'notebook-textarea',
-      placeholder: 'Write weekly goals freely, one per line:\ncomplete task a\nlook for b\nfollow on c',
+      placeholder:
+        'prj1\ncomplete task a\nlook for b - emp1\nHiring:\nfollow on c',
       value: raw,
       'data-focus-key': sectionId,
       'data-testid': 'weekly-textarea',
@@ -91,136 +109,246 @@ export function renderWeeklyPlanCard(store: PlannerStore): HTMLElement {
       },
     });
     body.appendChild(ta);
-    body.appendChild(
+
+    const hintRow = el(
+      'div',
+      { class: 'row-gap', 'data-hint': 'weekly-edit-hint' } as never,
       el(
-        'div',
-        { class: 'row-gap', 'data-hint': 'weekly-edit-hint' } as never,
-        el(
-          'span',
-          { class: 'hint-text' },
-          'Tip: Switch to "Checklist" to automatically turn each line into a start-of-sentence [ ] checkbox.',
-        ),
-        raw.trim()
-          ? el(
-              'button',
-              {
-                type: 'button',
-                class: 'btn btn-sm btn-primary',
-                on: { click: () => store.setSectionMode(sectionId, 'checklist') },
-              },
-              'Generate Checkboxes',
-            )
-          : null,
+        'span',
+        { class: 'hint-text' },
+        'Use standalone labels like prj1 / prj2 (or "Hiring:") for project headings and "- emp1" for assignees.',
       ),
+      raw.trim()
+        ? el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-sm btn-primary',
+              'data-testid': 'weekly-generate-checkboxes',
+              on: { click: () => store.setSectionMode(sectionId, 'checklist') },
+            },
+            'Generate Checkboxes',
+          )
+        : null,
     );
-    const hintRow = body.lastElementChild as HTMLElement | null;
-    if (hintRow) {
-      hintRow.style.marginTop = '8px';
-      hintRow.style.justifyContent = 'space-between';
-    }
+    hintRow.style.marginTop = '8px';
+    hintRow.style.justifyContent = 'space-between';
+    body.appendChild(hintRow);
   } else {
     const list = el('div', { class: 'checklist', 'data-testid': 'weekly-checklist' });
-    if (parsed.items.length === 0) {
-      list.appendChild(el('div', { class: 'empty-state' }, 'No weekly goals yet. Add one below or switch to Write mode.'));
+    const hasVisibleLines = parsed.lines.some((l) => l.kind !== 'blank');
+    if (!hasVisibleLines) {
+      list.appendChild(
+        el(
+          'div',
+          { class: 'empty-state' },
+          'No weekly goals yet. Add a project heading or task below, or switch to Write mode.',
+        ),
+      );
     } else {
       for (const line of parsed.lines) {
         if (line.kind === 'blank') continue;
+        if (line.kind === 'project_header') {
+          list.appendChild(
+            el(
+              'div',
+              { class: `project-heading ${projectToneClass(line.project ?? '')}` },
+              line.text,
+            ),
+          );
+          continue;
+        }
         if (line.kind === 'note') {
           list.appendChild(el('div', { class: 'note-line' }, line.text));
           continue;
         }
         const status = line.status ?? 'pending';
-        const row = el(
-          'div',
-          { class: `task-row ${status}` },
+        list.appendChild(
           el(
-            'button',
-            {
-              type: 'button',
-              class: `task-check-btn ${status}`,
-              title: status === 'done' ? 'Mark pending' : 'Mark completed',
-              'aria-label': `Toggle ${line.text}`,
-              on: {
-                click: () =>
-                  store.setWeeklyItemStatus(line.lineIndex, status === 'done' ? 'pending' : 'done'),
+            'div',
+            { class: `task-row ${status}` },
+            el(
+              'button',
+              {
+                type: 'button',
+                class: `task-check-btn ${status}`,
+                title: status === 'done' ? 'Mark pending' : 'Mark completed',
+                'aria-label': `Toggle ${line.text}`,
+                on: {
+                  click: () =>
+                    store.setWeeklyItemStatus(line.lineIndex, status === 'done' ? 'pending' : 'done'),
+                },
               },
-            },
-            status === 'done' ? '✓' : status === 'carried' ? '→' : status === 'dropped' ? '–' : '',
-          ),
-          el(
-            'div',
-            { class: 'task-text-wrap' },
-            el('span', { class: 'task-text' }, line.text),
-            status === 'carried' ? el('span', { class: 'badge badge-carried' }, 'carried forward') : null,
-          ),
-          el(
-            'div',
-            { class: 'task-actions' },
-            status === 'pending'
-              ? el(
-                  'button',
-                  {
-                    type: 'button',
-                    class: 'btn btn-sm btn-ghost',
-                    title: 'Carry forward to next week',
-                    on: { click: () => store.carryWeeklyItem(line.lineIndex) },
-                  },
-                  icons.arrowRight(),
-                  'Next Wk',
-                )
-              : null,
-            status !== 'dropped'
-              ? el(
-                  'button',
-                  {
-                    type: 'button',
-                    class: 'btn btn-sm btn-ghost',
-                    title: 'Drop item',
-                    on: { click: () => store.setWeeklyItemStatus(line.lineIndex, 'dropped') },
-                  },
-                  'Drop',
-                )
-              : el(
-                  'button',
-                  {
-                    type: 'button',
-                    class: 'btn btn-sm btn-ghost',
-                    title: 'Restore item',
-                    on: { click: () => store.setWeeklyItemStatus(line.lineIndex, 'pending') },
-                  },
-                  'Restore',
-                ),
+              status === 'done' ? '✓' : status === 'carried' ? '→' : status === 'dropped' ? '–' : '',
+            ),
+            el(
+              'div',
+              { class: 'task-text-wrap' },
+              el('span', { class: 'task-text' }, line.text),
+              ...(line.assignees ?? []).map((a) => el('span', { class: 'chip chip-assignee' }, a)),
+              status === 'carried'
+                ? el('span', { class: 'badge badge-carried' }, 'carried forward')
+                : null,
+            ),
+            el(
+              'div',
+              { class: 'task-actions' },
+              status === 'pending'
+                ? el(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'btn btn-sm btn-ghost',
+                      title: 'Carry forward to next week',
+                      on: { click: () => store.carryWeeklyItem(line.lineIndex) },
+                    },
+                    icons.arrowRight(),
+                    'Next Wk',
+                  )
+                : null,
+              status !== 'dropped'
+                ? el(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'btn btn-sm btn-ghost',
+                      title: 'Drop item',
+                      on: { click: () => store.setWeeklyItemStatus(line.lineIndex, 'dropped') },
+                    },
+                    'Drop',
+                  )
+                : el(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'btn btn-sm btn-ghost',
+                      title: 'Restore item',
+                      on: { click: () => store.setWeeklyItemStatus(line.lineIndex, 'pending') },
+                    },
+                    'Restore',
+                  ),
+            ),
           ),
         );
-        list.appendChild(row);
       }
     }
     body.appendChild(list);
 
-    const addInput = el('input', {
-      type: 'text',
-      class: 'input',
-      placeholder: 'Add weekly goal and press Enter...',
-      'data-testid': 'weekly-add-input',
-    });
-    const addForm = el(
-      'form',
+    // Gather project headings from weekly plan and days within this week
+    const projectOptions = new Map<string, string>();
+    for (const line of parsed.lines) {
+      if (line.kind === 'project_header' && line.project) {
+        projectOptions.set(line.project, line.text.replace(/:+$/, ''));
+      }
+    }
+    const weekDays = state.data?.weeks[weekKey]?.days ?? {};
+    for (const [dk, dRec] of Object.entries(weekDays)) {
+      if (!dRec.rawPlan.trim()) continue;
+      const dParsed = parseSection(dRec.rawPlan, { mode: 'plan', weekKey, dateKey: dk });
+      for (const line of dParsed.lines) {
+        if (line.kind === 'project_header' && line.project && !projectOptions.has(line.project)) {
+          projectOptions.set(line.project, line.text.replace(/:+$/, ''));
+        }
+      }
+    }
+
+    const activeProject = store.getSelectedWeeklyProject();
+    const selectedValue =
+      activeProject === 'weekly' || projectOptions.has(activeProject) ? activeProject : 'weekly';
+
+    const projectSelect = el(
+      'select',
       {
-        class: 'quick-add-row',
+        class: 'select inline',
+        'aria-label': 'Project heading for new weekly goal',
+        'data-testid': 'weekly-project-select',
         on: {
-          submit: (ev) => {
-            ev.preventDefault();
-            const val = addInput.value.trim();
-            if (!val) return;
-            store.updateWeeklyPlan(appendTaskToSection(raw, val, { mode: 'weekly' }));
-            addInput.value = '';
+          change: (ev) => {
+            store.setSelectedWeeklyProject((ev.target as HTMLSelectElement).value);
           },
         },
       },
-      addInput,
-      el('button', { type: 'submit', class: 'btn btn-sm' }, '+ Add'),
+      el('option', { value: 'weekly', selected: selectedValue === 'weekly' }, 'Weekly'),
+      ...Array.from(projectOptions.entries()).map(([key, label]) =>
+        el('option', { value: key, selected: selectedValue === key }, label),
+      ),
     );
-    body.appendChild(addForm);
+
+    const addInput = el('input', {
+      type: 'text',
+      class: 'input',
+      placeholder: 'Add weekly goal (or prefix prj1: goal)...',
+      'data-testid': 'weekly-add-input',
+    });
+    body.appendChild(
+      el(
+        'form',
+        {
+          class: 'quick-add-row plan-task-add-row',
+          on: {
+            submit: (ev) => {
+              ev.preventDefault();
+              const val = addInput.value.trim();
+              if (!val) return;
+              const match = /^([a-zA-Z][a-zA-Z0-9_-]{1,20}):\s+(.+)$/.exec(val);
+              const targetProj = match ? match[1] : projectSelect.value;
+              const taskText = match ? match[2] : val;
+              const nextRaw = appendTaskToSection(raw, taskText, {
+                mode: 'weekly',
+                project: targetProj === 'weekly' ? undefined : targetProj,
+              });
+              store.updateWeeklyPlan(nextRaw);
+              if (match) {
+                store.setSelectedWeeklyProject(match[1].toLowerCase());
+              }
+              addInput.value = '';
+            },
+          },
+        },
+        projectSelect,
+        addInput,
+        el('button', { type: 'submit', class: 'btn btn-sm btn-primary' }, '+ Add'),
+      ),
+    );
+
+    const headingInput = el('input', {
+      type: 'text',
+      class: 'input heading-input',
+      placeholder: 'New project / heading (e.g. prj3, Hiring)...',
+      'data-testid': 'weekly-heading-input',
+    });
+    body.appendChild(
+      el(
+        'form',
+        {
+          class: 'quick-add-row heading-add-row',
+          on: {
+            submit: (ev) => {
+              ev.preventDefault();
+              const val = headingInput.value.trim();
+              if (!val) return;
+              const res = appendHeadingToSection(raw, val);
+              if (!res.project) return;
+              if (res.added) {
+                store.updateWeeklyPlan(res.rawText);
+              }
+              store.setSelectedWeeklyProject(res.project);
+              headingInput.value = '';
+              store.showToast(
+                res.added ? `Added weekly heading "${res.project}"` : `Selected existing heading "${res.project}"`,
+                res.added ? 'success' : 'info',
+              );
+            },
+          },
+        },
+        headingInput,
+        el(
+          'button',
+          { type: 'submit', class: 'btn btn-sm btn-ghost', 'data-testid': 'weekly-heading-btn' },
+          '+ Heading',
+        ),
+      ),
+    );
   }
 
   return el('section', { class: 'card weekly-card' }, header, body);

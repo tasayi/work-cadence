@@ -6,7 +6,7 @@ import {
   parseSection,
 } from '../core/parser';
 import type { PlannerStore } from '../state/store';
-import { copyToClipboard, el, icons } from './dom';
+import { copyToClipboard, el, icons, projectToneClass } from './dom';
 
 export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLElement {
   const state = store.getState();
@@ -140,7 +140,7 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
     ),
   );
 
-  const planBox = el('div', { class: 'subsection-box' }, planHeader);
+  const planBox = el('div', { class: 'subsection-box plan-box' }, planHeader);
 
   if (planMode === 'edit') {
     planBox.appendChild(
@@ -190,7 +190,13 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
       for (const line of planParsed.lines) {
         if (line.kind === 'blank') continue;
         if (line.kind === 'project_header') {
-          list.appendChild(el('div', { class: 'project-heading' }, line.text));
+          list.appendChild(
+            el(
+              'div',
+              { class: `project-heading ${projectToneClass(line.project ?? '')}` },
+              line.text,
+            ),
+          );
           continue;
         }
         if (line.kind === 'note') {
@@ -494,7 +500,7 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
               { class: 'task-text-wrap' },
               el('span', { class: 'task-text' }, line.text),
               line.project && line.project !== 'general'
-                ? el('span', { class: 'chip' }, line.project)
+                ? el('span', { class: `chip ${projectToneClass(line.project)}` }, line.project)
                 : null,
             ),
           ),

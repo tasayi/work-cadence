@@ -82,6 +82,17 @@ export const icons = {
   paste: () => svgIcon('M9 3h6v3H9zM5 5h4M15 5h4v16H5V5z', 13),
 };
 
+export function projectToneClass(project: string): string {
+  const key = project.trim().toLowerCase();
+  if (!key || key === 'general' || key === 'weekly') return 'proj-tone-0';
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  }
+  const idx = Math.abs(hash) % 6;
+  return `proj-tone-${idx}`;
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {

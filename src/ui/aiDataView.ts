@@ -161,8 +161,8 @@ export function renderAiDataView(store: PlannerStore): HTMLElement {
   container.appendChild(
     el(
       'section',
-      { class: 'card' },
-      el('div', { class: 'card-header' }, el('h2', { class: 'section-title' }, 'Encrypted Data Storage (.wpt)')),
+      { class: 'card card-accent-storage' },
+      el('div', { class: 'card-header' }, el('h2', { class: 'card-title' }, 'Encrypted Data Storage (.wpt)')),
       fileCardBody,
     ),
   );
@@ -305,8 +305,8 @@ export function renderAiDataView(store: PlannerStore): HTMLElement {
   container.appendChild(
     el(
       'section',
-      { class: 'card' },
-      el('div', { class: 'card-header' }, el('h2', { class: 'section-title' }, 'AI Summary & Agent Access')),
+      { class: 'card card-accent-ai' },
+      el('div', { class: 'card-header' }, el('h2', { class: 'card-title' }, 'AI Summary & Agent Access')),
       digestCardBody,
     ),
   );

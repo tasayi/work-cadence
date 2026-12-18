@@ -196,4 +196,27 @@ training on pos`;
     expect(parsed.lines[0]).toMatchObject({ kind: 'project_header', project: 'hiring' });
     expect(parsed.items[0]).toMatchObject({ project: 'hiring', text: 'schedule interview' });
   });
+
+  it('supports project headings and grouping in weekly mode', () => {
+    const raw = 'prj1\ncomplete task a\nHiring:\nfollow on c - emp1';
+    const parsed = parseSection(raw, { mode: 'weekly', weekKey: '2026-W51' });
+    expect(parsed.lines.filter((l) => l.kind === 'project_header').map((l) => l.project)).toEqual([
+      'prj1',
+      'hiring',
+    ]);
+    expect(parsed.items[0]).toMatchObject({ project: 'prj1', text: 'complete task a' });
+    expect(parsed.items[1]).toMatchObject({
+      project: 'hiring',
+      text: 'follow on c - emp1',
+      assignees: ['emp1'],
+    });
+
+    const appended = appendTaskToSection(raw, 'review offers', {
+      mode: 'weekly',
+      project: 'hiring',
+    });
+    expect(appended).toBe(
+      'prj1\ncomplete task a\nHiring:\nfollow on c - emp1\n- [ ] review offers',
+    );
+  });
 });

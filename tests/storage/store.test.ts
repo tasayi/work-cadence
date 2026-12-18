@@ -140,4 +140,25 @@ training on pos`);
     expect(store.getSectionMode('plan:2026-12-18', 'p')).toBe('checklist');
     expect(store.getSectionMode('eod:2026-12-18', 'w')).toBe('checklist');
   });
+
+  it('saves silently in background without emitting Saving/Saved UI churn on success', async () => {
+    const mock = createMockDriver();
+    const store = new PlannerStore(mock.driver, '2026-12-18');
+    await store.init();
+    await store.createWorkspace('Pass1234');
+
+    store.updateWeeklyPlan('silent save check');
+    let emissions = 0;
+    const unsub = store.subscribe(() => {
+      emissions++;
+    });
+
+    const ok = await store.saveNow(false, true);
+    expect(ok).toBe(true);
+    expect(emissions).toBe(0);
+    expect(store.getState().dirty).toBe(false);
+    expect(store.getState().saveState).toBe('saved');
+
+    unsub();
+  });
 });

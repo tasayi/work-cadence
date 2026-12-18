@@ -62,6 +62,7 @@ export interface AppState {
   activeView: ViewId;
   expandedDays: Set<string>;
   sectionModes: Record<string, 'edit' | 'checklist'>;
+  selectedWeeklyProject: string;
   selectedPlanProjectByDay: Record<string, string>;
   linkedFileName: string | null;
   hasEncryptedBuffer: boolean;
@@ -96,6 +97,7 @@ export class PlannerStore {
       activeView: 'planner',
       expandedDays: new Set([todayKey]),
       sectionModes: {},
+      selectedWeeklyProject: 'weekly',
       selectedPlanProjectByDay: {},
       linkedFileName: null,
       hasEncryptedBuffer: false,
@@ -193,6 +195,7 @@ export class PlannerStore {
       unlocked: true,
       data,
       sectionModes: {},
+      selectedWeeklyProject: 'weekly',
       selectedPlanProjectByDay: {},
       dirty: false,
       saveState: 'saved',
@@ -220,6 +223,7 @@ export class PlannerStore {
       unlocked: true,
       data,
       sectionModes: {},
+      selectedWeeklyProject: 'weekly',
       selectedPlanProjectByDay: {},
       hasEncryptedBuffer: true,
       linkedFileName: fileName ?? this.state.linkedFileName,
@@ -264,6 +268,7 @@ export class PlannerStore {
       unlocked: false,
       data: null,
       sectionModes: {},
+      selectedWeeklyProject: 'weekly',
       selectedPlanProjectByDay: {},
       dirty: false,
       calendarOpen: false,
@@ -310,11 +315,11 @@ export class PlannerStore {
   private scheduleSave(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
-      void this.saveNow(false);
-    }, 600);
+      void this.saveNow(false, true);
+    }, 1200);
   }
 
-  async saveNow(requestPermission = false): Promise<boolean> {
+  async saveNow(requestPermission = false, silent = false): Promise<boolean> {
     const data = this.state.data;
     const passphrase = this.passphrase;
     if (!data || !passphrase) return false;
@@ -323,8 +328,11 @@ export class PlannerStore {
       this.saveTimer = null;
     }
 
+    const hadError = Boolean(this.state.lastError) || this.state.saveState === 'error';
     this.state = { ...this.state, saveState: 'saving', lastError: null };
-    this.emit();
+    if (!silent) {
+      this.emit();
+    }
 
     try {
       const envelope = await encryptWorkspace(data, passphrase, this.driver.iterations);
@@ -333,17 +341,20 @@ export class PlannerStore {
       if (this.fileHandle) {
         fileSaved = await this.driver.writeHandle(this.fileHandle, envelope, requestPermission);
       }
+      const nextError = fileSaved
+        ? null
+        : 'Saved to local browser buffer. Click "Save to File" to re-authorize linked .wpt file.';
       this.state = {
         ...this.state,
         dirty: false,
         hasEncryptedBuffer: true,
         saveState: 'saved',
         lastSavedAt: new Date().toISOString(),
-        lastError: fileSaved
-          ? null
-          : 'Saved to local browser buffer. Click "Save to File" to re-authorize linked .wpt file.',
+        lastError: nextError,
       };
-      this.emit();
+      if (!silent || hadError || Boolean(nextError)) {
+        this.emit();
+      }
       return fileSaved;
     } catch (err) {
       this.state = {
@@ -447,6 +458,15 @@ export class PlannerStore {
       ...this.state,
       sectionModes: { ...this.state.sectionModes, [sectionId]: mode },
     };
+    this.emit();
+  }
+
+  getSelectedWeeklyProject(): string {
+    return this.state.selectedWeeklyProject;
+  }
+
+  setSelectedWeeklyProject(project: string): void {
+    this.state = { ...this.state, selectedWeeklyProject: project };
     this.emit();
   }
 

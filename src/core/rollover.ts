@@ -105,6 +105,7 @@ export function carryForwardWeeklyItem(
   const nextWeek = ensureWeek(next, nextWeekKey);
   nextWeek.rawWeeklyPlan = appendTaskToSection(nextWeek.rawWeeklyPlan, item.text, {
     mode: 'weekly',
+    project: item.project === 'weekly' ? undefined : item.project,
     status: 'pending',
   });
   next.meta.updatedAt = new Date().toISOString();

@@ -1,52 +1,94 @@
 :root {
-  --bg: #f6f4ef;
+  --bg: #f2f4fa;
   --surface: #ffffff;
-  --surface-subtle: #faf9f6;
-  --surface-hover: #f1eee7;
-  --border: #e2ddd3;
-  --border-strong: #cbc4b6;
-  --text: #1e2328;
-  --text-muted: #5d646d;
-  --text-soft: #858b94;
-  --accent: #2c5f8a;
-  --accent-hover: #234d70;
-  --accent-soft: #e8f0f7;
-  --done: #287555;
-  --done-soft: #e7f4ee;
-  --carried: #a86414;
-  --carried-soft: #fbf1e3;
-  --danger: #b43c32;
-  --danger-soft: #fbeceb;
-  --shadow-sm: 0 1px 2px rgba(24, 28, 32, 0.05);
-  --shadow-md: 0 6px 20px rgba(24, 28, 32, 0.09);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --surface-subtle: #f7f8fc;
+  --surface-hover: #edf0f8;
+  --border: #dde2ef;
+  --border-strong: #c2cbe0;
+  --text: #182030;
+  --text-muted: #505b73;
+  --text-soft: #758098;
+
+  /* Microsoft Loop-inspired accent palette */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #e8f0fe;
+  --indigo: #4f46e5;
+  --indigo-soft: #eef2ff;
+  --violet: #7c3aed;
+  --violet-soft: #f3e8ff;
+  --teal: #0d9488;
+  --teal-soft: #e6f7f5;
+  --done: #059669;
+  --done-text: #065f46;
+  --done-soft: #e6f9f0;
+  --done-border: #a7f3d0;
+  --carried: #c2610c;
+  --carried-soft: #fff4e5;
+  --carried-border: #fed7aa;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --sky: #0284c7;
+  --sky-soft: #e0f2fe;
+
+  --shadow-sm: 0 1px 3px rgba(24, 32, 60, 0.06), 0 1px 2px rgba(24, 32, 60, 0.04);
+  --shadow-md: 0 10px 28px rgba(24, 32, 60, 0.1), 0 2px 6px rgba(24, 32, 60, 0.05);
+  --radius-sm: 7px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  /* Project tone palette (6 distinct Loop accents) */
+  --p0-bg: #eef2ff; --p0-fg: #3730a3; --p0-bar: #6366f1;
+  --p1-bg: #e0f2fe; --p1-fg: #075985; --p1-bar: #0284c7;
+  --p2-bg: #e6f7f5; --p2-fg: #115e59; --p2-bar: #0d9488;
+  --p3-bg: #fce7f3; --p3-fg: #9d174d; --p3-bar: #db2777;
+  --p4-bg: #fff4e5; --p4-fg: #9a3412; --p4-bar: #ea580c;
+  --p5-bg: #f3e8ff; --p5-fg: #6b21a8; --p5-bar: #9333ea;
 }
 
 :root[data-theme='dark'] {
-  --bg: #12161b;
-  --surface: #1b2128;
-  --surface-subtle: #161b21;
-  --surface-hover: #242c35;
-  --border: #2c3540;
-  --border-strong: #3f4b5a;
-  --text: #e6eaee;
-  --text-muted: #9aa5b1;
-  --text-soft: #6e7a87;
-  --accent: #5fa0d4;
-  --accent-hover: #7bb4e0;
-  --accent-soft: #1f3346;
-  --done: #4fb085;
-  --done-soft: #193127;
-  --carried: #e09a42;
-  --carried-soft: #352715;
-  --danger: #e06c64;
-  --danger-soft: #381e1c;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 8px 26px rgba(0, 0, 0, 0.45);
+  --bg: #0f131a;
+  --surface: #171d27;
+  --surface-subtle: #131821;
+  --surface-hover: #212938;
+  --border: #2a3344;
+  --border-strong: #3c485f;
+  --text: #eef2f8;
+  --text-muted: #a2aec4;
+  --text-soft: #738099;
+
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-soft: #1a2d4d;
+  --indigo: #818cf8;
+  --indigo-soft: #22234a;
+  --violet: #c084fc;
+  --violet-soft: #2e1d44;
+  --teal: #2dd4bf;
+  --teal-soft: #123331;
+  --done: #10b981;
+  --done-text: #6ee7b7;
+  --done-soft: #112e25;
+  --done-border: #1e5c45;
+  --carried: #fbbf24;
+  --carried-soft: #33240d;
+  --carried-border: #664816;
+  --danger: #f87171;
+  --danger-soft: #3b191c;
+  --sky: #38bdf8;
+  --sky-soft: #102d40;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  --p0-bg: #22234a; --p0-fg: #a5b4fc; --p0-bar: #818cf8;
+  --p1-bg: #102d40; --p1-fg: #7dd3fc; --p1-bar: #38bdf8;
+  --p2-bg: #123331; --p2-fg: #5eead4; --p2-bar: #2dd4bf;
+  --p3-bg: #3b1930; --p3-fg: #f9a8d4; --p3-bar: #f472b6;
+  --p4-bg: #382210; --p4-fg: #fdba74; --p4-bar: #fb923c;
+  --p5-bg: #2e1d44; --p5-fg: #d8b4fe; --p5-bar: #c084fc;
 }
 
 *,
@@ -62,7 +104,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 14.5px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }

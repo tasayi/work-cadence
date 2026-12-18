@@ -1,7 +1,7 @@
 import { formatShortDate, getWeekdayName } from '../core/calendar';
 import { buildEowReviewSnapshot, type EowCarryEntry } from '../core/rollover';
 import type { PlannerStore } from '../state/store';
-import { el, icons } from './dom';
+import { el, icons, projectToneClass } from './dom';
 
 export function renderEowReviewView(store: PlannerStore): HTMLElement {
   const state = store.getState();
@@ -14,14 +14,14 @@ export function renderEowReviewView(store: PlannerStore): HTMLElement {
 
   const headerCard = el(
     'section',
-    { class: 'card' },
+    { class: 'card card-accent-eow' },
     el(
       'div',
       { class: 'card-header' },
       el(
         'div',
         { class: 'section-title-row' },
-        el('h2', { class: 'section-title' }, `End-of-Week Review · ${weekKey}`),
+        el('h2', { class: 'card-title' }, `End-of-Week Review · ${weekKey}`),
         reviewedAt ? el('span', { class: 'badge badge-done' }, `Reviewed`) : el('span', { class: 'badge badge-carried' }, 'Pending review'),
       ),
       el(
@@ -60,7 +60,7 @@ export function renderEowReviewView(store: PlannerStore): HTMLElement {
               el('span', { class: 'task-text' }, item.text),
               el('span', { class: 'chip' }, meta),
               item.project && item.project !== 'weekly' && item.project !== 'general'
-                ? el('span', { class: 'chip' }, item.project)
+                ? el('span', { class: `chip ${projectToneClass(item.project)}` }, item.project)
                 : null,
             ),
           ),
@@ -79,8 +79,8 @@ export function renderEowReviewView(store: PlannerStore): HTMLElement {
   container.appendChild(
     el(
       'section',
-      { class: 'card' },
-      el('div', { class: 'card-header' }, el('h3', { class: 'section-title' }, `Completed This Week (${totalDone})`)),
+      { class: 'card card-accent-done' },
+      el('div', { class: 'card-header' }, el('h3', { class: 'card-title-sm' }, `Completed This Week (${totalDone})`)),
       completedBody,
     ),
   );
@@ -202,11 +202,11 @@ export function renderEowReviewView(store: PlannerStore): HTMLElement {
   container.appendChild(
     el(
       'section',
-      { class: 'card' },
+      { class: 'card card-accent-carry' },
       el(
         'div',
         { class: 'card-header' },
-        el('h3', { class: 'section-title' }, `Remaining / Rewrite for Carry Forward (${remainingAll.length})`),
+        el('h3', { class: 'card-title-sm' }, `Remaining / Rewrite for Carry Forward (${remainingAll.length})`),
       ),
       queueBody,
     ),

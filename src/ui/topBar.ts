@@ -17,23 +17,7 @@ export function renderTopBar(store: PlannerStore): HTMLElement {
   const rangeLabel = formatWeekRangeLabel(state.activeWeekKey);
   const theme = state.data?.settings.theme ?? 'light';
 
-  const saveLabel =
-    state.saveState === 'saving'
-      ? 'Saving...'
-      : state.saveState === 'error'
-        ? 'Save Error'
-        : state.dirty
-          ? 'Unsaved'
-          : state.linkedFileName
-            ? `Saved · ${state.linkedFileName}`
-            : 'Saved locally';
-
-  const saveBadgeClass =
-    state.saveState === 'error'
-      ? 'badge badge-danger'
-      : state.dirty
-        ? 'badge badge-carried'
-        : 'badge badge-done';
+  const hasSaveError = state.saveState === 'error' || Boolean(state.lastError);
 
   const weekNav = el(
     'div',
@@ -112,16 +96,28 @@ export function renderTopBar(store: PlannerStore): HTMLElement {
   const actions = el(
     'div',
     { class: 'topbar-actions' },
-    el(
-      'button',
-      {
-        type: 'button',
-        class: saveBadgeClass,
-        title: state.lastError ?? 'Click to save encrypted .wpt now',
-        on: { click: () => void store.saveNow(true) },
-      },
-      saveLabel,
-    ),
+    hasSaveError
+      ? el(
+          'button',
+          {
+            type: 'button',
+            class: 'badge badge-danger',
+            'data-testid': 'save-error-badge',
+            title: state.lastError ?? 'Save failed — click to retry',
+            on: { click: () => void store.saveNow(true, false) },
+          },
+          'Save Error · Retry',
+        )
+      : state.linkedFileName
+        ? el(
+            'span',
+            {
+              class: 'chip file-chip',
+              title: `Auto-saving encrypted changes quietly to ${state.linkedFileName}`,
+            },
+            state.linkedFileName,
+          )
+        : null,
     el(
       'button',
       {

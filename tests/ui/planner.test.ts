@@ -212,4 +212,48 @@ training on pos`;
 
     unmount();
   });
+
+  it('supports Weekly Plan headings/project dropdown and keeps Top Bar free of Saving/Unsaved flicker', async () => {
+    const root = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(root);
+
+    const store = createTestStore();
+    const unmount = mountApp(root, store);
+    await store.init();
+    await store.createWorkspace('TestPass#3');
+
+    // Type into Weekly Plan -> Top Bar must not show "Saving..." or "Unsaved"
+    const weeklyTa = root.querySelector('[data-testid="weekly-textarea"]') as HTMLTextAreaElement;
+    weeklyTa.value = 'prep review';
+    weeklyTa.dispatchEvent(new Event('input', { bubbles: true }));
+    const topbarText = root.querySelector('.topbar')?.textContent ?? '';
+    expect(topbarText).not.toContain('Saving...');
+    expect(topbarText).not.toContain('Unsaved');
+    expect(topbarText).not.toContain('Saved locally');
+
+    // Switch Weekly Plan to Checklist and create heading "Roadmap"
+    (root.querySelector('[data-testid="weekly-mode-checklist"]') as HTMLButtonElement).click();
+    const wHeadingInput = root.querySelector('[data-testid="weekly-heading-input"]') as HTMLInputElement;
+    wHeadingInput.value = 'Roadmap';
+    wHeadingInput.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(root.querySelector('[data-testid="weekly-checklist"]')?.textContent).toContain('Roadmap:');
+    const wSelect = root.querySelector('[data-testid="weekly-project-select"]') as HTMLSelectElement;
+    expect(wSelect.value).toBe('roadmap');
+
+    const wAddInput = root.querySelector('[data-testid="weekly-add-input"]') as HTMLInputElement;
+    wAddInput.value = 'align Q1 milestones';
+    wAddInput.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    const wAddInput2 = root.querySelector('[data-testid="weekly-add-input"]') as HTMLInputElement;
+    wAddInput2.value = 'prj2: finalize specs';
+    wAddInput2.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(store.getState().data?.weeks['2026-W51'].rawWeeklyPlan).toBe(
+      'prep review\nRoadmap:\n- [ ] align Q1 milestones\nprj2\n- [ ] finalize specs',
+    );
+
+    unmount();
+  });
 });

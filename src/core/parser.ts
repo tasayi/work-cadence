@@ -182,8 +182,8 @@ export function parseSection(
       continue;
     }
 
-    // Project headings supported in Plan (and optionally EOD if explicit)
-    if (mode === 'plan') {
+    // Project headings supported in Plan and Weekly Plan
+    if (mode === 'plan' || mode === 'weekly') {
       const projHeader = detectProjectHeader(trimmed);
       if (projHeader) {
         currentProject = projHeader;
@@ -221,11 +221,7 @@ export function parseSection(
 
     const inlineProj = detectInlineProject(text);
     const project =
-      mode === 'weekly'
-        ? inlineProj ?? 'weekly'
-        : mode === 'eod'
-          ? inlineProj ?? 'general'
-          : inlineProj ?? currentProject;
+      mode === 'eod' ? inlineProj ?? 'general' : inlineProj ?? currentProject;
 
     const assignees = extractAssignees(text);
     const scope = dateKey ? `${weekKey}:${dateKey}` : weekKey;
@@ -291,7 +287,7 @@ export function setLineStatus(
     const bulletMatch = BULLET_RE.exec(line);
     if (bulletMatch) {
       body = bulletMatch[1].trim();
-    } else if (mode === 'plan' && detectProjectHeader(trimmed)) {
+    } else if ((mode === 'plan' || mode === 'weekly') && detectProjectHeader(trimmed)) {
       return rawText;
     }
   }
@@ -368,7 +364,7 @@ export function appendTaskToSection(
 
   if (!normalizedBase.trim()) {
     if (
-      options.mode === 'plan' &&
+      (options.mode === 'plan' || options.mode === 'weekly') &&
       options.project &&
       options.project !== 'general' &&
       options.project !== 'weekly'
@@ -382,7 +378,7 @@ export function appendTaskToSection(
   const targetProject = options.project ? normalizeProjectLabel(options.project) : null;
 
   if (
-    options.mode === 'plan' &&
+    (options.mode === 'plan' || options.mode === 'weekly') &&
     targetProject &&
     targetProject !== 'general' &&
     targetProject !== 'weekly'
