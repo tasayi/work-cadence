@@ -321,6 +321,39 @@ export function updateLineText(
   return rawLines.join('\n');
 }
 
+export function formatProjectHeadingLine(heading: string): string {
+  const cleaned = heading.trim().replace(/:+$/, '').trim();
+  if (!cleaned) return '';
+  if (detectProjectHeader(cleaned)) return cleaned;
+  return `${cleaned}:`;
+}
+
+export function appendHeadingToSection(
+  rawText: string,
+  heading: string,
+): { rawText: string; project: string; added: boolean } {
+  const line = formatProjectHeadingLine(heading);
+  const project = detectProjectHeader(line);
+  if (!line || !project) {
+    return { rawText, project: '', added: false };
+  }
+
+  const normalizedBase = rawText.replace(/\r\n/g, '\n');
+  const rawLines = normalizedBase.trim() ? normalizedBase.split('\n') : [];
+
+  for (const existing of rawLines) {
+    if (detectProjectHeader(existing.trim()) === project) {
+      return { rawText: normalizedBase, project, added: false };
+    }
+  }
+
+  while (rawLines.length > 0 && !rawLines[rawLines.length - 1].trim()) {
+    rawLines.pop();
+  }
+  rawLines.push(line);
+  return { rawText: rawLines.join('\n'), project, added: true };
+}
+
 export function appendTaskToSection(
   rawText: string,
   taskText: string,
@@ -340,7 +373,7 @@ export function appendTaskToSection(
       options.project !== 'general' &&
       options.project !== 'weekly'
     ) {
-      return `${options.project}\n${formatted}`;
+      return `${formatProjectHeadingLine(options.project)}\n${formatted}`;
     }
     return formatted;
   }
@@ -383,7 +416,7 @@ export function appendTaskToSection(
     while (rawLines.length > 0 && !rawLines[rawLines.length - 1].trim()) {
       rawLines.pop();
     }
-    rawLines.push(targetProject, formatted);
+    rawLines.push(formatProjectHeadingLine(options.project ?? targetProject), formatted);
     return rawLines.join('\n');
   }
 

@@ -1,5 +1,10 @@
 import { formatShortDate, getTodayDateKey, getWeekdayName } from '../core/calendar';
-import { appendTaskToSection, normalizeSectionMarkdown, parseSection } from '../core/parser';
+import {
+  appendHeadingToSection,
+  appendTaskToSection,
+  normalizeSectionMarkdown,
+  parseSection,
+} from '../core/parser';
 import type { PlannerStore } from '../state/store';
 import { copyToClipboard, el, icons } from './dom';
 
@@ -152,13 +157,35 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
         },
       }),
     );
-    const tip = el('div', { class: 'hint-text' }, 'Use standalone labels like prj1 / prj2 for projects and "- emp1" for assignees.');
-    tip.style.marginTop = '6px';
-    planBox.appendChild(tip);
+    const hintRow = el(
+      'div',
+      { class: 'row-gap' },
+      el(
+        'span',
+        { class: 'hint-text' },
+        'Use standalone labels like prj1 / prj2 (or "Hiring:") for project headings and "- emp1" for assignees.',
+      ),
+      dayRec.rawPlan.trim()
+        ? el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-sm btn-primary',
+              'data-testid': `plan-generate-checkboxes-${dateKey}`,
+              on: { click: () => store.setSectionMode(planSectionId, 'checklist') },
+            },
+            'Generate Checkboxes',
+          )
+        : null,
+    );
+    hintRow.style.marginTop = '8px';
+    hintRow.style.justifyContent = 'space-between';
+    planBox.appendChild(hintRow);
   } else {
-    const list = el('div', { class: 'checklist' });
-    if (planParsed.items.length === 0) {
-      list.appendChild(el('div', { class: 'empty-state' }, 'Nothing planned yet.'));
+    const list = el('div', { class: 'checklist', 'data-testid': `plan-checklist-${dateKey}` });
+    const hasVisibleLines = planParsed.lines.some((l) => l.kind !== 'blank');
+    if (!hasVisibleLines) {
+      list.appendChild(el('div', { class: 'empty-state' }, 'Nothing planned yet. Add a project heading or task below.'));
     } else {
       for (const line of planParsed.lines) {
         if (line.kind === 'blank') continue;
@@ -246,32 +273,131 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
     }
     planBox.appendChild(list);
 
+    // Gather project headings from today and other days in the active week
+    const projectOptions = new Map<string, string>();
+    for (const line of planParsed.lines) {
+      if (line.kind === 'project_header' && line.project) {
+        projectOptions.set(line.project, line.text.replace(/:+$/, ''));
+      }
+    }
+    const weekDays = state.data?.weeks[weekKey]?.days ?? {};
+    for (const [otherDk, otherRec] of Object.entries(weekDays)) {
+      if (otherDk === dateKey || !otherRec.rawPlan.trim()) continue;
+      const otherParsed = parseSection(otherRec.rawPlan, {
+        mode: 'plan',
+        weekKey,
+        dateKey: otherDk,
+      });
+      for (const line of otherParsed.lines) {
+        if (line.kind === 'project_header' && line.project && !projectOptions.has(line.project)) {
+          projectOptions.set(line.project, line.text.replace(/:+$/, ''));
+        }
+      }
+    }
+
+    const activeProject = store.getSelectedPlanProject(dateKey);
+    const selectedValue =
+      activeProject === 'general' || projectOptions.has(activeProject) ? activeProject : 'general';
+
+    const projectSelect = el(
+      'select',
+      {
+        class: 'select inline',
+        'aria-label': 'Project heading for new task',
+        'data-testid': `plan-project-select-${dateKey}`,
+        on: {
+          change: (ev) => {
+            store.setSelectedPlanProject(dateKey, (ev.target as HTMLSelectElement).value);
+          },
+        },
+      },
+      el('option', { value: 'general', selected: selectedValue === 'general' }, 'General'),
+      ...Array.from(projectOptions.entries()).map(([key, label]) =>
+        el('option', { value: key, selected: selectedValue === key }, label),
+      ),
+    );
+
     const addInput = el('input', {
       type: 'text',
       class: 'input',
-      placeholder: 'Add planned task (prefix prj1: to group)...',
+      placeholder: 'Add planned task (or prefix prj1: task)...',
+      'data-testid': `plan-add-input-${dateKey}`,
     });
     planBox.appendChild(
       el(
         'form',
         {
-          class: 'quick-add-row',
+          class: 'quick-add-row plan-task-add-row',
           on: {
             submit: (ev) => {
               ev.preventDefault();
               const val = addInput.value.trim();
               if (!val) return;
               const match = /^([a-zA-Z][a-zA-Z0-9_-]{1,20}):\s+(.+)$/.exec(val);
-              const nextRaw = match
-                ? appendTaskToSection(dayRec.rawPlan, match[2], { mode: 'plan', project: match[1] })
-                : appendTaskToSection(dayRec.rawPlan, val, { mode: 'plan' });
+              const targetProj = match ? match[1] : projectSelect.value;
+              const taskText = match ? match[2] : val;
+              const nextRaw = appendTaskToSection(dayRec.rawPlan, taskText, {
+                mode: 'plan',
+                project: targetProj === 'general' ? undefined : targetProj,
+              });
               store.updateDaySection(dateKey, 'rawPlan', nextRaw);
+              if (match) {
+                store.setSelectedPlanProject(dateKey, match[1].toLowerCase());
+              }
               addInput.value = '';
             },
           },
         },
+        projectSelect,
         addInput,
-        el('button', { type: 'submit', class: 'btn btn-sm' }, '+ Add'),
+        el(
+          'button',
+          { type: 'submit', class: 'btn btn-sm', 'data-testid': `plan-add-btn-${dateKey}` },
+          '+ Add',
+        ),
+      ),
+    );
+
+    const headingInput = el('input', {
+      type: 'text',
+      class: 'input heading-input',
+      placeholder: 'New project / heading (e.g. prj3, Hiring)...',
+      'data-testid': `plan-heading-input-${dateKey}`,
+    });
+    planBox.appendChild(
+      el(
+        'form',
+        {
+          class: 'quick-add-row heading-add-row',
+          on: {
+            submit: (ev) => {
+              ev.preventDefault();
+              const val = headingInput.value.trim();
+              if (!val) return;
+              const res = appendHeadingToSection(dayRec.rawPlan, val);
+              if (!res.project) return;
+              if (res.added) {
+                store.updateDaySection(dateKey, 'rawPlan', res.rawText);
+              }
+              store.setSelectedPlanProject(dateKey, res.project);
+              headingInput.value = '';
+              store.showToast(
+                res.added ? `Added heading "${res.project}"` : `Selected existing heading "${res.project}"`,
+                res.added ? 'success' : 'info',
+              );
+            },
+          },
+        },
+        headingInput,
+        el(
+          'button',
+          {
+            type: 'submit',
+            class: 'btn btn-sm btn-ghost',
+            'data-testid': `plan-heading-btn-${dateKey}`,
+          },
+          '+ Heading',
+        ),
       ),
     );
   }

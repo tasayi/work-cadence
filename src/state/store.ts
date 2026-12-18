@@ -62,6 +62,7 @@ export interface AppState {
   activeView: ViewId;
   expandedDays: Set<string>;
   sectionModes: Record<string, 'edit' | 'checklist'>;
+  selectedPlanProjectByDay: Record<string, string>;
   linkedFileName: string | null;
   hasEncryptedBuffer: boolean;
   dirty: boolean;
@@ -95,6 +96,7 @@ export class PlannerStore {
       activeView: 'planner',
       expandedDays: new Set([todayKey]),
       sectionModes: {},
+      selectedPlanProjectByDay: {},
       linkedFileName: null,
       hasEncryptedBuffer: false,
       dirty: false,
@@ -190,6 +192,8 @@ export class PlannerStore {
       ...this.state,
       unlocked: true,
       data,
+      sectionModes: {},
+      selectedPlanProjectByDay: {},
       dirty: false,
       saveState: 'saved',
       lastError: null,
@@ -215,6 +219,8 @@ export class PlannerStore {
       ...this.state,
       unlocked: true,
       data,
+      sectionModes: {},
+      selectedPlanProjectByDay: {},
       hasEncryptedBuffer: true,
       linkedFileName: fileName ?? this.state.linkedFileName,
       dirty: false,
@@ -257,6 +263,8 @@ export class PlannerStore {
       ...this.state,
       unlocked: false,
       data: null,
+      sectionModes: {},
+      selectedPlanProjectByDay: {},
       dirty: false,
       calendarOpen: false,
       quickImportOpen: false,
@@ -422,6 +430,18 @@ export class PlannerStore {
     return rawText.trim() ? 'checklist' : 'edit';
   }
 
+  private lockSectionModeIfUnset(sectionId: string, previousRawText: string): void {
+    if (!this.state.sectionModes[sectionId]) {
+      this.state = {
+        ...this.state,
+        sectionModes: {
+          ...this.state.sectionModes,
+          [sectionId]: previousRawText.trim() ? 'checklist' : 'edit',
+        },
+      };
+    }
+  }
+
   setSectionMode(sectionId: string, mode: 'edit' | 'checklist'): void {
     this.state = {
       ...this.state,
@@ -430,8 +450,22 @@ export class PlannerStore {
     this.emit();
   }
 
+  getSelectedPlanProject(dateKey: string): string {
+    return this.state.selectedPlanProjectByDay[dateKey] ?? 'general';
+  }
+
+  setSelectedPlanProject(dateKey: string, project: string): void {
+    this.state = {
+      ...this.state,
+      selectedPlanProjectByDay: { ...this.state.selectedPlanProjectByDay, [dateKey]: project },
+    };
+    this.emit();
+  }
+
   updateWeeklyPlan(rawText: string): void {
     const wk = this.state.activeWeekKey;
+    const prevRaw = this.state.data?.weeks[wk]?.rawWeeklyPlan ?? '';
+    this.lockSectionModeIfUnset(`weekly:${wk}`, prevRaw);
     this.mutateData((data) => {
       const week = ensureWeek(data, wk);
       week.rawWeeklyPlan = rawText;
@@ -441,6 +475,9 @@ export class PlannerStore {
 
   updateDaySection(dateKey: string, field: 'rawPlan' | 'rawEod', rawText: string): void {
     const wk = this.state.activeWeekKey;
+    const prevRaw = this.state.data?.weeks[wk]?.days[dateKey]?.[field] ?? '';
+    const sectionPrefix = field === 'rawPlan' ? 'plan' : 'eod';
+    this.lockSectionModeIfUnset(`${sectionPrefix}:${dateKey}`, prevRaw);
     this.mutateData((data) => {
       const day = ensureDay(data, wk, dateKey);
       day[field] = rawText;
@@ -544,10 +581,18 @@ export class PlannerStore {
       return { ...data };
     });
 
+    const importedModes: Record<string, 'edit' | 'checklist'> = { ...this.state.sectionModes };
+    if (parsed.rawWeeklyPlan.trim()) importedModes[`weekly:${targetWeek}`] = 'checklist';
+    for (const [dateKey, dayData] of Object.entries(parsed.days)) {
+      if (dayData.rawPlan.trim()) importedModes[`plan:${dateKey}`] = 'checklist';
+      if (dayData.rawEod.trim()) importedModes[`eod:${dateKey}`] = 'checklist';
+    }
+
     const firstDay = Object.keys(parsed.days).sort()[0];
     this.state = {
       ...this.state,
       activeWeekKey: targetWeek,
+      sectionModes: importedModes,
       quickImportOpen: false,
       expandedDays: firstDay ? new Set([firstDay]) : this.state.expandedDays,
     };

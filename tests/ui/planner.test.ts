@@ -117,4 +117,99 @@ training on pos`;
 
     unmount();
   });
+
+  it('keeps textarea active while typing first character and allows creating project headings in Daily Plan Checklist mode', async () => {
+    const root = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(root);
+
+    const store = createTestStore();
+    const unmount = mountApp(root, store);
+    await store.init();
+    await store.createWorkspace('TestPass#2');
+
+    // Type first character into empty Weekly Plan textarea -> must stay in Write mode with focus
+    const weeklyTa = root.querySelector('[data-testid="weekly-textarea"]') as HTMLTextAreaElement;
+    expect(weeklyTa).not.toBeNull();
+    weeklyTa.focus();
+    weeklyTa.value = 'c';
+    weeklyTa.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const weeklyTaAfterFirst = root.querySelector(
+      '[data-testid="weekly-textarea"]',
+    ) as HTMLTextAreaElement;
+    expect(weeklyTaAfterFirst).not.toBeNull();
+    expect(document.activeElement).toBe(weeklyTaAfterFirst);
+    expect(root.querySelector('[data-testid="weekly-checklist"]')).toBeNull();
+
+    // Continue typing multi-line goals, then explicitly convert to Checklist
+    weeklyTaAfterFirst.value = 'complete task a\nlook for b';
+    weeklyTaAfterFirst.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector('[data-testid="weekly-textarea"]')).not.toBeNull();
+    (root.querySelector('[data-testid="weekly-mode-checklist"]') as HTMLButtonElement).click();
+    expect(root.querySelector('[data-testid="weekly-checklist"]')?.textContent).toContain(
+      'complete task a',
+    );
+
+    // Same first-character stability for Daily Plan textarea
+    const dk = '2026-12-18';
+    const planTa = root.querySelector(`[data-focus-key="plan:${dk}"]`) as HTMLTextAreaElement;
+    expect(planTa).not.toBeNull();
+    planTa.focus();
+    planTa.value = 'p';
+    planTa.dispatchEvent(new Event('input', { bubbles: true }));
+    const planTaAfterFirst = root.querySelector(
+      `[data-focus-key="plan:${dk}"]`,
+    ) as HTMLTextAreaElement;
+    expect(planTaAfterFirst).not.toBeNull();
+    expect(document.activeElement).toBe(planTaAfterFirst);
+
+    // Switch Daily Plan to Checklist mode (via explicit button) and add custom heading "Hiring"
+    (root.querySelector(`[data-testid="plan-generate-checkboxes-${dk}"]`) as HTMLButtonElement).click();
+    // Clear the test char and test adding a heading on a fresh empty checklist
+    store.updateDaySection(dk, 'rawPlan', '');
+    store.setSectionMode(`plan:${dk}`, 'checklist');
+
+    const headingInput = root.querySelector(
+      `[data-testid="plan-heading-input-${dk}"]`,
+    ) as HTMLInputElement;
+    headingInput.value = 'Hiring';
+    headingInput.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    // Heading appears immediately even before tasks are added, and is auto-selected
+    expect(root.querySelector(`[data-testid="plan-checklist-${dk}"]`)?.textContent).toContain(
+      'Hiring:',
+    );
+    const select = root.querySelector(
+      `[data-testid="plan-project-select-${dk}"]`,
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('hiring');
+
+    // Add task under selected heading
+    const taskInput = root.querySelector(
+      `[data-testid="plan-add-input-${dk}"]`,
+    ) as HTMLInputElement;
+    taskInput.value = 'schedule interview';
+    taskInput.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(store.getState().data?.weeks['2026-W51'].days[dk].rawPlan).toBe(
+      'Hiring:\n- [ ] schedule interview',
+    );
+
+    // Prefix shorthand still works and creates prj3 heading
+    const taskInput2 = root.querySelector(
+      `[data-testid="plan-add-input-${dk}"]`,
+    ) as HTMLInputElement;
+    taskInput2.value = 'prj3: verify vendor quote';
+    taskInput2.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(store.getState().data?.weeks['2026-W51'].days[dk].rawPlan).toBe(
+      'Hiring:\n- [ ] schedule interview\nprj3\n- [ ] verify vendor quote',
+    );
+
+    // Verify both projects show up in Analytics
+    (root.querySelector('[data-testid="nav-analytics"]') as HTMLButtonElement).click();
+    expect(root.textContent).toContain('hiring');
+    expect(root.textContent).toContain('prj3');
+
+    unmount();
+  });
 });

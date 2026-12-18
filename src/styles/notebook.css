@@ -174,8 +174,24 @@
 
 .quick-add-row {
   display: flex;
+  align-items: center;
   gap: 6px;
   margin-top: 10px;
+}
+
+.plan-task-add-row .select.inline {
+  max-width: 150px;
+  flex: 0 0 auto;
+}
+
+.heading-add-row {
+  margin-top: 6px;
+}
+
+.heading-add-row .heading-input {
+  max-width: 280px;
+  padding: 5px 9px;
+  font-size: 12px;
 }
 
 .day-card {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendHeadingToSection,
   appendTaskToSection,
   detectInlineProject,
   detectProjectHeader,
   extractAssignees,
+  formatProjectHeadingLine,
   normalizeSectionMarkdown,
   parseQuickImport,
   parseSection,
@@ -164,5 +166,34 @@ training on pos`;
       '- [x] work done for unrelated proj3\n- [x] training on pos',
     );
     expect(normalizeSectionMarkdown('- a\n* b', 'weekly')).toBe('- [ ] a\n- [ ] b');
+  });
+
+  it('adds project headings cleanly without duplicating and round-trips custom headings', () => {
+    expect(formatProjectHeadingLine('prj3')).toBe('prj3');
+    expect(formatProjectHeadingLine('Hiring')).toBe('Hiring:');
+
+    const h1 = appendHeadingToSection('', 'prj3');
+    expect(h1).toEqual({ rawText: 'prj3', project: 'prj3', added: true });
+
+    const h2 = appendHeadingToSection(h1.rawText, 'Hiring');
+    expect(h2).toEqual({ rawText: 'prj3\nHiring:', project: 'hiring', added: true });
+
+    const dup = appendHeadingToSection(h2.rawText, 'hiring');
+    expect(dup.added).toBe(false);
+    expect(dup.project).toBe('hiring');
+
+    // Task appended under a custom heading on an empty day preserves valid heading syntax
+    const customDay = appendTaskToSection('', 'schedule interview', {
+      mode: 'plan',
+      project: 'hiring',
+    });
+    expect(customDay).toBe('hiring:\n- [ ] schedule interview');
+    const parsed = parseSection(customDay, {
+      mode: 'plan',
+      weekKey: '2026-W51',
+      dateKey: '2026-12-15',
+    });
+    expect(parsed.lines[0]).toMatchObject({ kind: 'project_header', project: 'hiring' });
+    expect(parsed.items[0]).toMatchObject({ project: 'hiring', text: 'schedule interview' });
   });
 });

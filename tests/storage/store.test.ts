@@ -108,4 +108,36 @@ training on pos`);
     expect(store.getState().data?.settings.theme).toBe('dark');
     expect(store.getState().data?.settings.showWeekend).toBe(true);
   });
+
+  it('keeps empty sections in Write mode on first keystroke and re-opens saved content in Checklist mode', async () => {
+    const mock = createMockDriver();
+    const store = new PlannerStore(mock.driver, '2026-12-18');
+    await store.init();
+    await store.createWorkspace('Pass1234');
+
+    // Weekly Plan starts empty -> Write mode, and stays in Write mode after typing first char
+    expect(store.getSectionMode('weekly:2026-W51', '')).toBe('edit');
+    store.updateWeeklyPlan('c');
+    expect(store.getSectionMode('weekly:2026-W51', 'c')).toBe('edit');
+    store.updateWeeklyPlan('complete task a\nlook for b');
+    expect(store.getSectionMode('weekly:2026-W51', 'complete task a\nlook for b')).toBe('edit');
+
+    // Daily Plan & EOD also stay in Write mode after typing first char
+    store.updateDaySection('2026-12-18', 'rawPlan', 'p');
+    expect(store.getSectionMode('plan:2026-12-18', 'p')).toBe('edit');
+    store.updateDaySection('2026-12-18', 'rawEod', 'w');
+    expect(store.getSectionMode('eod:2026-12-18', 'w')).toBe('edit');
+
+    // Explicit switch works
+    store.setSectionMode('weekly:2026-W51', 'checklist');
+    expect(store.getSectionMode('weekly:2026-W51', 'complete task a\nlook for b')).toBe('checklist');
+
+    // Saving, locking, and unlocking clears transient mode locks so populated sections open in Checklist mode
+    await store.saveNow(false);
+    await store.lock();
+    await store.unlockFromBuffer('Pass1234');
+    expect(store.getSectionMode('weekly:2026-W51', 'complete task a\nlook for b')).toBe('checklist');
+    expect(store.getSectionMode('plan:2026-12-18', 'p')).toBe('checklist');
+    expect(store.getSectionMode('eod:2026-12-18', 'w')).toBe('checklist');
+  });
 });
