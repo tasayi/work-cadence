@@ -5,6 +5,7 @@ import {
   hasFileSystemAccess,
   pickOpenWptFile,
   pickSaveWptHandle,
+  triggerBinaryDownload,
   triggerFileDownload,
 } from '../storage/fileAdapter';
 import { copyToClipboard, el, icons } from './dom';
@@ -25,9 +26,9 @@ export function renderAiDataView(store: PlannerStore): HTMLElement {
       'p',
       { class: 'hint-text' },
       state.linkedFileName
-        ? `Linked file: ${state.linkedFileName} (encrypted AES-256-GCM .wpt envelope).`
+        ? `Linked file: ${state.linkedFileName} (encrypted AES-256-GCM ZIP .wpt database with attachments).`
         : hasFileSystemAccess()
-          ? 'No disk file linked yet. Link a .wpt file to auto-save encrypted changes directly on disk.'
+          ? 'No disk file linked yet. Link a .wpt file to auto-save encrypted changes and attachments directly on disk.'
           : 'This browser does not support direct File System Access API. Changes save encrypted in IndexedDB — use Export .wpt to save a disk backup.',
     ),
   );
@@ -81,9 +82,9 @@ export function renderAiDataView(store: PlannerStore): HTMLElement {
         class: 'btn btn-sm',
         on: {
           click: async () => {
-            const env = await store.exportEnvelopeText();
+            const bytes = await store.exportDatabaseBytes();
             const filename = state.linkedFileName ?? 'workplan.wpt';
-            triggerFileDownload(filename, env, 'application/json');
+            triggerBinaryDownload(filename, bytes, 'application/zip');
             store.showToast(`Exported encrypted ${filename}`, 'success');
           },
         },
@@ -102,7 +103,7 @@ export function renderAiDataView(store: PlannerStore): HTMLElement {
             try {
               const picked = await pickOpenWptFile();
               if (!picked) return;
-              await store.openEnvelopeText(picked.text, pass, picked.name, picked.handle);
+              await store.openDatabaseBytes(picked.bytes, pass, picked.name, picked.handle);
             } catch (err) {
               store.showToast((err as Error).message, 'error');
             }

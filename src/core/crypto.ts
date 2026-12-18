@@ -1,9 +1,28 @@
 import { migrateWorkspace } from './migrations';
 import type { WorkspaceData, WptEnvelope } from './types';
+import { createZip, isZipBytes, readZip } from './zip';
 
 export const WPT_MAGIC = 'WPT1';
 export const WPT_VERSION = 1;
+export const WPT_ZIP_FORMAT = 'wpt-zip';
+export const WPT_BLOB_MAGIC = [0x57, 0x50, 0x54, 0x42, 0x31] as const; // "WPTB1"
 export const DEFAULT_PBKDF2_ITERATIONS = 310000;
+
+export interface WptZipManifest {
+  format: 'wpt-zip';
+  version: 1;
+  kdf: 'PBKDF2-SHA256';
+  iterations: number;
+  salt: string;
+  cipher: 'AES-256-GCM';
+  updatedAt: string;
+}
+
+export interface DecryptedDatabase {
+  data: WorkspaceData;
+  attachments: Map<string, Uint8Array>;
+  format: 'zip' | 'legacy-json';
+}
 
 function getSubtleCrypto(): SubtleCrypto {
   const c = globalThis.crypto;
@@ -156,4 +175,160 @@ export async function decryptWorkspace(
   const jsonText = new TextDecoder().decode(new Uint8Array(decryptedBuf));
   const payload = JSON.parse(jsonText) as unknown;
   return migrateWorkspace(payload);
+}
+
+async function encryptBinaryWithKey(key: CryptoKey, plaintext: Uint8Array): Promise<Uint8Array> {
+  const subtle = getSubtleCrypto();
+  const iv = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(iv);
+  const encBuf = await subtle.encrypt(
+    { name: 'AES-GCM', iv: toArrayBuffer(iv) },
+    key,
+    toArrayBuffer(plaintext),
+  );
+  const encBytes = new Uint8Array(encBuf);
+  const out = new Uint8Array(WPT_BLOB_MAGIC.length + iv.length + encBytes.length);
+  out.set(WPT_BLOB_MAGIC, 0);
+  out.set(iv, WPT_BLOB_MAGIC.length);
+  out.set(encBytes, WPT_BLOB_MAGIC.length + iv.length);
+  return out;
+}
+
+async function decryptBinaryWithKey(key: CryptoKey, blob: Uint8Array): Promise<Uint8Array> {
+  if (blob.length < WPT_BLOB_MAGIC.length + 12 + 16) {
+    throw new Error('Corrupted encrypted attachment blob.');
+  }
+  for (let i = 0; i < WPT_BLOB_MAGIC.length; i++) {
+    if (blob[i] !== WPT_BLOB_MAGIC[i]) {
+      throw new Error('Invalid encrypted attachment header.');
+    }
+  }
+  const subtle = getSubtleCrypto();
+  const iv = blob.subarray(WPT_BLOB_MAGIC.length, WPT_BLOB_MAGIC.length + 12);
+  const ciphertext = blob.subarray(WPT_BLOB_MAGIC.length + 12);
+  try {
+    const plain = await subtle.decrypt(
+      { name: 'AES-GCM', iv: toArrayBuffer(iv) },
+      key,
+      toArrayBuffer(ciphertext),
+    );
+    return new Uint8Array(plain);
+  } catch {
+    throw new Error('Attachment decryption failed: wrong passphrase or tampered file.');
+  }
+}
+
+function collectReferencedAttachmentIds(data: WorkspaceData): Set<string> {
+  const ids = new Set<string>();
+  for (const week of Object.values(data.weeks)) {
+    for (const day of Object.values(week.days)) {
+      for (const att of day.attachments ?? []) {
+        ids.add(att.id);
+      }
+    }
+  }
+  return ids;
+}
+
+/**
+ * Packs the workspace JSON (as WPT1 envelope `workspace.enc`) and all referenced
+ * binary attachments (`attachments/<id>.enc`, AES-256-GCM encrypted) into a single
+ * standard ZIP `.wpt` database file.
+ */
+export async function encryptDatabaseZip(
+  data: WorkspaceData,
+  attachments: Map<string, Uint8Array>,
+  passphrase: string,
+  iterations: number = DEFAULT_PBKDF2_ITERATIONS,
+): Promise<Uint8Array> {
+  if (!passphrase || passphrase.length < 4) {
+    throw new Error('Passphrase must be at least 4 characters.');
+  }
+  const encoder = new TextEncoder();
+  const workspaceEnvelope = await encryptWorkspace(data, passphrase, iterations);
+
+  const salt = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(salt);
+  const attKey = await deriveAesKey(passphrase, salt, iterations, ['encrypt']);
+
+  const manifest: WptZipManifest = {
+    format: WPT_ZIP_FORMAT,
+    version: 1,
+    kdf: 'PBKDF2-SHA256',
+    iterations,
+    salt: bytesToBase64(salt),
+    cipher: 'AES-256-GCM',
+    updatedAt: data.meta.updatedAt,
+  };
+
+  const zipEntries: Array<{ name: string; data: Uint8Array }> = [
+    { name: 'manifest.json', data: encoder.encode(JSON.stringify(manifest, null, 2)) },
+    { name: 'workspace.enc', data: encoder.encode(workspaceEnvelope) },
+  ];
+
+  const neededIds = collectReferencedAttachmentIds(data);
+  for (const id of neededIds) {
+    const raw = attachments.get(id);
+    if (!raw) continue;
+    const encryptedBlob = await encryptBinaryWithKey(attKey, raw);
+    zipEntries.push({ name: `attachments/${id}.enc`, data: encryptedBlob });
+  }
+
+  return createZip(zipEntries);
+}
+
+/**
+ * Decrypts either a ZIP-backed `.wpt` database (preferred) or a legacy JSON `WPT1` `.wpt` file.
+ */
+export async function decryptDatabase(
+  rawBytes: Uint8Array,
+  passphrase: string,
+  options?: { includeAttachments?: boolean },
+): Promise<DecryptedDatabase> {
+  const decoder = new TextDecoder();
+  const includeAttachments = options?.includeAttachments ?? true;
+
+  if (!isZipBytes(rawBytes)) {
+    const text = decoder.decode(rawBytes);
+    const data = await decryptWorkspace(text, passphrase);
+    return { data, attachments: new Map(), format: 'legacy-json' };
+  }
+
+  const entries = readZip(rawBytes);
+  const manifestBytes = entries.get('manifest.json');
+  const workspaceBytes = entries.get('workspace.enc');
+  if (!manifestBytes || !workspaceBytes) {
+    throw new Error('Invalid .wpt ZIP database: missing manifest.json or workspace.enc.');
+  }
+
+  let manifest: WptZipManifest;
+  try {
+    manifest = JSON.parse(decoder.decode(manifestBytes)) as WptZipManifest;
+  } catch {
+    throw new Error('Invalid .wpt ZIP database: manifest.json is malformed.');
+  }
+  if (
+    manifest.format !== WPT_ZIP_FORMAT ||
+    manifest.version !== 1 ||
+    manifest.kdf !== 'PBKDF2-SHA256' ||
+    manifest.cipher !== 'AES-256-GCM'
+  ) {
+    throw new Error('Unsupported .wpt ZIP database manifest format.');
+  }
+
+  const data = await decryptWorkspace(decoder.decode(workspaceBytes), passphrase);
+  const attachments = new Map<string, Uint8Array>();
+
+  if (includeAttachments) {
+    const salt = base64ToBytes(manifest.salt);
+    const attKey = await deriveAesKey(passphrase, salt, manifest.iterations, ['decrypt']);
+    for (const [name, encryptedBlob] of entries.entries()) {
+      const m = /^attachments\/([^/]+)\.enc$/.exec(name);
+      if (!m) continue;
+      const decryptedBlob = await decryptBinaryWithKey(attKey, encryptedBlob);
+      attachments.set(m[1], decryptedBlob);
+    }
+  }
+
+  return { data, attachments, format: 'zip' };
 }

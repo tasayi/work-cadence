@@ -12,10 +12,11 @@ Offline-first, zero-server **Weekly → Daily Work Planner & Tracker** compiled 
   - **End-of-Day (EOD)** & **End-of-Week (EOW)** review flows to carry forward unfinished items (with inline rewrite before moving into next week).
   - **Calendar Navigator** to browse past and future weeks with activity indicators.
   - **Analytics & Tables** showing completion `%` by day, week, project, and assignee (exportable as Markdown or CSV).
-- **Human-opaque, AI-accessible storage (`.wpt`)**:
-  - Encrypted locally with **AES-256-GCM + PBKDF2-SHA256** (310,000 iterations) via Web Crypto.
+  - **Daily Notes & Highlights**: Markdown-enabled reference section (with live `Write` / `Preview` toggle) and **any-file attachments** (`.png`, `.jpg`, `.xlsx`, `.docx`, `.pdf`, `.txt`, etc.) — separate from tasks and analytics.
+- **Human-opaque, AI-accessible ZIP database (`.wpt`)**:
+  - Single portable **standard ZIP archive** containing `manifest.json`, `workspace.enc` (AES-256-GCM JSON envelope), and individually AES-256-GCM encrypted `attachments/<id>.enc` blobs. Legacy JSON `WPT1` `.wpt` files remain supported on open.
   - Linked directly to disk via File System Access API on Chromium browsers (with IndexedDB encrypted buffer + Import/Export fallback everywhere else).
-  - Readable by AI agents or scripts via the zero-dependency Node CLI:
+  - Readable by AI agents or scripts via the zero-dependency Node CLI (reads **only** `workspace.enc` and skips binary attachments):
 
 ```bash
 WPT_PASSPHRASE="<your-passphrase>" node tools/wpt-read.mjs workplan.wpt --week 2026-W51 --format markdown

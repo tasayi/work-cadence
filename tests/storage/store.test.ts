@@ -3,13 +3,13 @@ import { PlannerStore, type PersistenceDriver } from '../../src/state/store';
 import type { MinimalFileHandle } from '../../src/storage/fileAdapter';
 
 function createMockDriver() {
-  let buffer: string | null = null;
+  let buffer: Uint8Array | null = null;
   let handle: { handle: MinimalFileHandle; name: string } | null = null;
-  const writes: string[] = [];
+  const writes: Uint8Array[] = [];
 
   const driver: PersistenceDriver = {
-    saveBuffer: async (txt) => {
-      buffer = txt;
+    saveBuffer: async (bytes) => {
+      buffer = bytes;
     },
     loadBuffer: async () => buffer,
     clearBuffer: async () => {
@@ -160,5 +160,41 @@ training on pos`);
     expect(store.getState().saveState).toBe('saved');
 
     unsub();
+  });
+
+  it('stores daily notes and any-file attachments in encrypted ZIP across lock/unlock and passphrase change', async () => {
+    const mock = createMockDriver();
+    const store = new PlannerStore(mock.driver, '2026-12-18');
+    await store.init();
+    await store.createWorkspace('Pass1234');
+
+    // First keystroke stays in Write mode for Notes too
+    expect(store.getSectionMode('notes:2026-12-18', '')).toBe('edit');
+    store.updateDayNotes('2026-12-18', '#');
+    expect(store.getSectionMode('notes:2026-12-18', '#')).toBe('edit');
+    store.updateDayNotes('2026-12-18', '## Day Highlight\nReviewed **budget** sheet.');
+
+    const xlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5]);
+    const att = store.addDayAttachment('2026-12-18', {
+      name: 'budget.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: xlsxBytes,
+      caption: 'Initial version',
+    });
+    store.updateDayAttachmentCaption('2026-12-18', att.id, 'Final approved');
+
+    await store.changePassphrase('ReKey#2026');
+    await store.lock();
+    expect(store.getAttachmentBytes(att.id)).toBeNull();
+
+    await store.unlockFromBuffer('ReKey#2026');
+    const restoredDay = store.getState().data?.weeks['2026-W51'].days['2026-12-18'];
+    expect(restoredDay?.rawNotes).toBe('## Day Highlight\nReviewed **budget** sheet.');
+    expect(restoredDay?.attachments?.[0].caption).toBe('Final approved');
+    expect(Array.from(store.getAttachmentBytes(att.id)!)).toEqual(Array.from(xlsxBytes));
+
+    store.removeDayAttachment('2026-12-18', att.id);
+    expect(store.getState().data?.weeks['2026-W51'].days['2026-12-18'].attachments).toHaveLength(0);
+    expect(store.getAttachmentBytes(att.id)).toBeNull();
   });
 });

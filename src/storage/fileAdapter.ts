@@ -1,5 +1,5 @@
 export interface MinimalFileWritable {
-  write(data: string): Promise<void>;
+  write(data: string | Uint8Array): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -24,8 +24,8 @@ interface PickerWindow extends Window {
 
 const WPT_FILE_TYPES = [
   {
-    description: 'workPlanntrack Encrypted Data (*.wpt)',
-    accept: { 'application/json': ['.wpt'] },
+    description: 'Work Cadence Encrypted Database (*.wpt)',
+    accept: { 'application/octet-stream': ['.wpt', '.zip'] },
   },
 ];
 
@@ -36,7 +36,7 @@ export function hasFileSystemAccess(): boolean {
 }
 
 export async function pickOpenWptFile(): Promise<{
-  text: string;
+  bytes: Uint8Array;
   name: string;
   handle: MinimalFileHandle | null;
 } | null> {
@@ -46,8 +46,8 @@ export async function pickOpenWptFile(): Promise<{
       const [handle] = await w.showOpenFilePicker!({ multiple: false, types: WPT_FILE_TYPES });
       if (!handle) return null;
       const file = await handle.getFile();
-      const text = await file.text();
-      return { text, name: handle.name, handle };
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return { bytes, name: handle.name, handle };
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return null;
       throw err;
@@ -71,7 +71,7 @@ export async function pickSaveWptHandle(
 
 export async function writeToFileHandle(
   handle: MinimalFileHandle,
-  contents: string,
+  contents: Uint8Array,
   requestIfNeeded = true,
 ): Promise<boolean> {
   try {
@@ -92,7 +92,7 @@ export async function writeToFileHandle(
   }
 }
 
-export async function readFromFileHandle(handle: MinimalFileHandle): Promise<string | null> {
+export async function readFromFileHandle(handle: MinimalFileHandle): Promise<Uint8Array | null> {
   try {
     if (handle.queryPermission) {
       const state = await handle.queryPermission({ mode: 'read' });
@@ -104,7 +104,7 @@ export async function readFromFileHandle(handle: MinimalFileHandle): Promise<str
       }
     }
     const file = await handle.getFile();
-    return await file.text();
+    return new Uint8Array(await file.arrayBuffer());
   } catch {
     return null;
   }
@@ -112,6 +112,21 @@ export async function readFromFileHandle(handle: MinimalFileHandle): Promise<str
 
 export function triggerFileDownload(filename: string, contents: string, mime = 'application/json') {
   const blob = new Blob([contents], { type: mime });
+  downloadBlob(filename, blob);
+}
+
+export function triggerBinaryDownload(
+  filename: string,
+  bytes: Uint8Array,
+  mime = 'application/octet-stream',
+) {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy.buffer], { type: mime });
+  downloadBlob(filename, blob);
+}
+
+function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -122,11 +137,11 @@ export function triggerFileDownload(filename: string, contents: string, mime = '
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function pickFileViaInput(): Promise<{ text: string; name: string; handle: null } | null> {
+function pickFileViaInput(): Promise<{ bytes: Uint8Array; name: string; handle: null } | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.wpt,.json,application/json';
+    input.accept = '.wpt,.zip,.json';
     input.style.display = 'none';
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
@@ -135,8 +150,8 @@ function pickFileViaInput(): Promise<{ text: string; name: string; handle: null 
         resolve(null);
         return;
       }
-      const text = await file.text();
-      resolve({ text, name: file.name, handle: null });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      resolve({ bytes, name: file.name, handle: null });
     });
     input.addEventListener('cancel', () => {
       input.remove();

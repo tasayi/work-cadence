@@ -120,6 +120,46 @@ function parseLines(rawText, mode) {
   return items;
 }
 
+function extractWorkspaceEnvelopeFromZip(buf) {
+  const EOCD_SIG = 0x06054b50;
+  const CD_SIG = 0x02014b50;
+  const LOCAL_SIG = 0x04034b50;
+  const minOffset = Math.max(0, buf.length - 65557);
+  let eocdOffset = -1;
+  for (let i = buf.length - 22; i >= minOffset; i--) {
+    if (buf.readUInt32LE(i) === EOCD_SIG) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) throw new Error('Invalid .wpt ZIP database: missing End of Central Directory.');
+  const entryCount = buf.readUInt16LE(eocdOffset + 10);
+  let pos = buf.readUInt32LE(eocdOffset + 16);
+  for (let i = 0; i < entryCount; i++) {
+    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== CD_SIG) {
+      throw new Error('Invalid .wpt ZIP database: corrupted Central Directory.');
+    }
+    const method = buf.readUInt16LE(pos + 10);
+    const compSize = buf.readUInt32LE(pos + 20);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    const localOffset = buf.readUInt32LE(pos + 42);
+    const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString('utf8');
+    pos += 46 + nameLen + extraLen + commentLen;
+    if (name !== 'workspace.enc') continue; // Skip manifest & binary attachments
+    if (method !== 0) throw new Error(`Unsupported ZIP method ${method} for workspace.enc.`);
+    if (buf.readUInt32LE(localOffset) !== LOCAL_SIG) {
+      throw new Error('Invalid .wpt ZIP database: corrupted local header for workspace.enc.');
+    }
+    const localNameLen = buf.readUInt16LE(localOffset + 26);
+    const localExtraLen = buf.readUInt16LE(localOffset + 28);
+    const start = localOffset + 30 + localNameLen + localExtraLen;
+    return buf.subarray(start, start + compSize).toString('utf8');
+  }
+  throw new Error('Invalid .wpt ZIP database: workspace.enc entry not found.');
+}
+
 function decryptWpt(envelopeText, passphrase) {
   let env;
   try {
@@ -227,8 +267,9 @@ function formatOutput(data, opts) {
       for (const item of eod) {
         if (item.status === 'done') adHoc++;
       }
-      if (plan.length > 0 || eod.length > 0) {
-        days[dk] = { plan, eod };
+      const notes = !projFilter && d.rawNotes ? String(d.rawNotes).trim() : '';
+      if (plan.length > 0 || eod.length > 0 || notes) {
+        days[dk] = notes ? { plan, eod, notes } : { plan, eod };
       }
     }
 
@@ -282,6 +323,9 @@ function formatOutput(data, opts) {
           lines.push(`- ${statusToMark(item.status)} [${item.project}] ${item.text}`);
         }
       }
+      if (day.notes) {
+        lines.push('#### Notes / Highlights', day.notes);
+      }
     }
   }
   return lines.join('\n') + '\n';
@@ -304,8 +348,15 @@ async function main() {
   if (!passphrase) {
     throw new Error('Missing passphrase. Provide WPT_PASSPHRASE env var or --stdin-passphrase.');
   }
-  const raw = fs.readFileSync(opts.file, 'utf8');
-  const data = decryptWpt(raw, passphrase);
+  const rawBuf = fs.readFileSync(opts.file);
+  const isZip =
+    rawBuf.length >= 4 &&
+    rawBuf[0] === 0x50 &&
+    rawBuf[1] === 0x4b &&
+    rawBuf[2] === 0x03 &&
+    rawBuf[3] === 0x04;
+  const envelopeText = isZip ? extractWorkspaceEnvelopeFromZip(rawBuf) : rawBuf.toString('utf8');
+  const data = decryptWpt(envelopeText, passphrase);
   process.stdout.write(formatOutput(data, opts));
 }
 

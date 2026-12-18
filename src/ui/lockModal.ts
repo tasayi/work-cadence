@@ -181,7 +181,7 @@ export function renderLockScreen(store: PlannerStore): HTMLElement {
                 try {
                   const picked = await pickOpenWptFile();
                   if (!picked) return;
-                  await store.openEnvelopeText(picked.text, pass, picked.name, picked.handle);
+                  await store.openDatabaseBytes(picked.bytes, pass, picked.name, picked.handle);
                 } catch (err) {
                   errorMsg = (err as Error).message;
                   paint();

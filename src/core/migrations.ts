@@ -1,4 +1,4 @@
-import type { WeekRecord, WorkspaceData } from './types';
+import type { DayAttachmentMeta, DayRecord, WeekRecord, WorkspaceData } from './types';
 
 export const CURRENT_SCHEMA_VERSION = 1;
 
@@ -38,7 +38,7 @@ export function ensureWeek(data: WorkspaceData, weekKey: string): WeekRecord {
 export function ensureDay(data: WorkspaceData, weekKey: string, dateKey: string) {
   const week = ensureWeek(data, weekKey);
   if (!week.days[dateKey]) {
-    week.days[dateKey] = { rawPlan: '', rawEod: '' };
+    week.days[dateKey] = { rawPlan: '', rawEod: '', rawNotes: '', attachments: [] };
   }
   return week.days[dateKey];
 }
@@ -73,13 +73,30 @@ export function migrateWorkspace(raw: unknown): WorkspaceData {
     if (!value || typeof value !== 'object') continue;
     const w = value as Record<string, unknown>;
     const daysRaw = (w.days && typeof w.days === 'object' ? w.days : {}) as Record<string, unknown>;
-    const days: Record<string, { rawPlan: string; rawEod: string }> = {};
+    const days: Record<string, DayRecord> = {};
     for (const [dk, dv] of Object.entries(daysRaw)) {
       if (!dv || typeof dv !== 'object') continue;
       const d = dv as Record<string, unknown>;
+      const rawAtts = Array.isArray(d.attachments) ? d.attachments : [];
+      const attachments: DayAttachmentMeta[] = [];
+      for (const item of rawAtts) {
+        if (!item || typeof item !== 'object') continue;
+        const a = item as Record<string, unknown>;
+        if (typeof a.id !== 'string' || typeof a.name !== 'string') continue;
+        attachments.push({
+          id: a.id,
+          name: a.name,
+          mimeType: typeof a.mimeType === 'string' ? a.mimeType : 'application/octet-stream',
+          sizeBytes: typeof a.sizeBytes === 'number' && Number.isFinite(a.sizeBytes) ? a.sizeBytes : 0,
+          ...(typeof a.caption === 'string' && a.caption ? { caption: a.caption } : {}),
+          addedAt: typeof a.addedAt === 'string' ? a.addedAt : now,
+        });
+      }
       days[dk] = {
         rawPlan: typeof d.rawPlan === 'string' ? d.rawPlan : '',
         rawEod: typeof d.rawEod === 'string' ? d.rawEod : '',
+        ...(typeof d.rawNotes === 'string' && d.rawNotes ? { rawNotes: d.rawNotes } : {}),
+        ...(attachments.length > 0 ? { attachments } : {}),
       };
     }
     weeks[weekKey] = {

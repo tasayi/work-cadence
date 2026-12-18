@@ -31,9 +31,20 @@ export interface ParsedItem {
   dateKey?: string;
 }
 
+export interface DayAttachmentMeta {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  caption?: string;
+  addedAt: string;
+}
+
 export interface DayRecord {
   rawPlan: string;
   rawEod: string;
+  rawNotes?: string;
+  attachments?: DayAttachmentMeta[];
 }
 
 export interface WeekRecord {

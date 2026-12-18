@@ -1,5 +1,9 @@
 import { getIsoWeekInfo, getTodayDateKey, getWeekDates, shiftWeekKey } from '../core/calendar';
-import { DEFAULT_PBKDF2_ITERATIONS, decryptWorkspace, encryptWorkspace } from '../core/crypto';
+import {
+  DEFAULT_PBKDF2_ITERATIONS,
+  decryptDatabase,
+  encryptDatabaseZip,
+} from '../core/crypto';
 import { createEmptyWorkspace, ensureDay, ensureWeek } from '../core/migrations';
 import { parseQuickImport, setLineStatus } from '../core/parser';
 import {
@@ -9,11 +13,8 @@ import {
   carryForwardWeeklyItem,
   type EowCarryEntry,
 } from '../core/rollover';
-import type { TaskStatus, ViewId, WorkspaceData } from '../core/types';
-import {
-  writeToFileHandle,
-  type MinimalFileHandle,
-} from '../storage/fileAdapter';
+import type { DayAttachmentMeta, TaskStatus, ViewId, WorkspaceData } from '../core/types';
+import { writeToFileHandle, type MinimalFileHandle } from '../storage/fileAdapter';
 import {
   clearEncryptedBuffer,
   clearStoredFileHandle,
@@ -24,13 +25,13 @@ import {
 } from '../storage/idbBuffer';
 
 export interface PersistenceDriver {
-  saveBuffer(envelopeText: string): Promise<void>;
-  loadBuffer(): Promise<string | null>;
+  saveBuffer(bytes: Uint8Array): Promise<void>;
+  loadBuffer(): Promise<Uint8Array | null>;
   clearBuffer(): Promise<void>;
   saveHandle(handle: MinimalFileHandle, name: string): Promise<void>;
   loadHandle(): Promise<{ handle: MinimalFileHandle; name: string } | null>;
   clearHandle(): Promise<void>;
-  writeHandle(handle: MinimalFileHandle, contents: string, requestIfNeeded: boolean): Promise<boolean>;
+  writeHandle(handle: MinimalFileHandle, contents: Uint8Array, requestIfNeeded: boolean): Promise<boolean>;
   iterations: number;
 }
 
@@ -77,10 +78,18 @@ export interface AppState {
 
 type Listener = (state: AppState) => void;
 
+function makeAttachmentId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export class PlannerStore {
   private state: AppState;
   private passphrase: string | null = null;
   private fileHandle: MinimalFileHandle | null = null;
+  private attachments = new Map<string, Uint8Array>();
   private listeners = new Set<Listener>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -113,6 +122,10 @@ export class PlannerStore {
 
   getState(): AppState {
     return this.state;
+  }
+
+  getAttachmentBytes(id: string): Uint8Array | null {
+    return this.attachments.get(id) ?? null;
   }
 
   subscribe(listener: Listener): () => void {
@@ -155,20 +168,24 @@ export class PlannerStore {
     const data = createEmptyWorkspace();
     ensureWeek(data, this.state.activeWeekKey);
     this.passphrase = passphrase;
+    this.attachments = new Map();
     if (handle) {
       this.fileHandle = handle;
       await this.driver.saveHandle(handle, handle.name);
     }
-    const envelope = await encryptWorkspace(data, passphrase, this.driver.iterations);
-    await this.driver.saveBuffer(envelope);
+    const zipBytes = await encryptDatabaseZip(data, this.attachments, passphrase, this.driver.iterations);
+    await this.driver.saveBuffer(zipBytes);
     let wroteFile = false;
     if (this.fileHandle) {
-      wroteFile = await this.driver.writeHandle(this.fileHandle, envelope, true);
+      wroteFile = await this.driver.writeHandle(this.fileHandle, zipBytes, true);
     }
     this.state = {
       ...this.state,
       unlocked: true,
       data,
+      sectionModes: {},
+      selectedWeeklyProject: 'weekly',
+      selectedPlanProjectByDay: {},
       hasEncryptedBuffer: true,
       linkedFileName: this.fileHandle?.name ?? null,
       dirty: false,
@@ -178,7 +195,9 @@ export class PlannerStore {
     };
     this.emit();
     this.showToast(
-      wroteFile ? `Encrypted workspace created & linked to ${this.fileHandle!.name}` : 'Encrypted workspace created',
+      wroteFile
+        ? `Encrypted workspace created & linked to ${this.fileHandle!.name}`
+        : 'Encrypted workspace created',
       'success',
     );
   }
@@ -188,12 +207,13 @@ export class PlannerStore {
     if (!buf) {
       throw new Error('No local encrypted workspace found. Create a new one or open a .wpt file.');
     }
-    const data = await decryptWorkspace(buf, passphrase);
+    const decoded = await decryptDatabase(buf, passphrase);
     this.passphrase = passphrase;
+    this.attachments = decoded.attachments;
     this.state = {
       ...this.state,
       unlocked: true,
-      data,
+      data: decoded.data,
       sectionModes: {},
       selectedWeeklyProject: 'weekly',
       selectedPlanProjectByDay: {},
@@ -205,15 +225,16 @@ export class PlannerStore {
     this.emit();
   }
 
-  async openEnvelopeText(
-    envelopeText: string,
+  async openDatabaseBytes(
+    rawBytes: Uint8Array,
     passphrase: string,
     fileName?: string | null,
     handle?: MinimalFileHandle | null,
   ): Promise<void> {
-    const data = await decryptWorkspace(envelopeText, passphrase);
+    const decoded = await decryptDatabase(rawBytes, passphrase);
     this.passphrase = passphrase;
-    await this.driver.saveBuffer(envelopeText);
+    this.attachments = decoded.attachments;
+    await this.driver.saveBuffer(rawBytes);
     if (handle && fileName) {
       this.fileHandle = handle;
       await this.driver.saveHandle(handle, fileName);
@@ -221,7 +242,7 @@ export class PlannerStore {
     this.state = {
       ...this.state,
       unlocked: true,
-      data,
+      data: decoded.data,
       sectionModes: {},
       selectedWeeklyProject: 'weekly',
       selectedPlanProjectByDay: {},
@@ -243,7 +264,7 @@ export class PlannerStore {
     this.state = { ...this.state, linkedFileName: handle.name };
     this.emit();
     if (this.state.unlocked && this.state.data && this.passphrase) {
-      await this.saveNow(true);
+      await this.saveNow(true, false);
     }
   }
 
@@ -260,9 +281,10 @@ export class PlannerStore {
       this.saveTimer = null;
     }
     if (this.state.dirty && this.state.data && this.passphrase) {
-      await this.saveNow(false);
+      await this.saveNow(false, true);
     }
     this.passphrase = null;
+    this.attachments.clear();
     this.state = {
       ...this.state,
       unlocked: false,
@@ -281,6 +303,7 @@ export class PlannerStore {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.passphrase = null;
     this.fileHandle = null;
+    this.attachments.clear();
     await this.driver.clearBuffer();
     await this.driver.clearHandle();
     this.state = {
@@ -301,15 +324,20 @@ export class PlannerStore {
       throw new Error('Passphrase must be at least 4 characters.');
     }
     this.passphrase = newPassphrase;
-    await this.saveNow(true);
-    this.showToast('Passphrase updated and file re-encrypted.', 'success');
+    await this.saveNow(true, false);
+    this.showToast('Passphrase updated and database re-encrypted.', 'success');
   }
 
-  async exportEnvelopeText(): Promise<string> {
+  async exportDatabaseBytes(): Promise<Uint8Array> {
     if (!this.state.data || !this.passphrase) {
       throw new Error('Workspace is locked.');
     }
-    return encryptWorkspace(this.state.data, this.passphrase, this.driver.iterations);
+    return encryptDatabaseZip(
+      this.state.data,
+      this.attachments,
+      this.passphrase,
+      this.driver.iterations,
+    );
   }
 
   private scheduleSave(): void {
@@ -335,11 +363,16 @@ export class PlannerStore {
     }
 
     try {
-      const envelope = await encryptWorkspace(data, passphrase, this.driver.iterations);
-      await this.driver.saveBuffer(envelope);
+      const zipBytes = await encryptDatabaseZip(
+        data,
+        this.attachments,
+        passphrase,
+        this.driver.iterations,
+      );
+      await this.driver.saveBuffer(zipBytes);
       let fileSaved = true;
       if (this.fileHandle) {
-        fileSaved = await this.driver.writeHandle(this.fileHandle, envelope, requestPermission);
+        fileSaved = await this.driver.writeHandle(this.fileHandle, zipBytes, requestPermission);
       }
       const nextError = fileSaved
         ? null
@@ -430,7 +463,10 @@ export class PlannerStore {
   }
 
   setAllDaysExpanded(expanded: boolean): void {
-    const dates = getWeekDates(this.state.activeWeekKey, this.state.data?.settings.showWeekend ?? false);
+    const dates = getWeekDates(
+      this.state.activeWeekKey,
+      this.state.data?.settings.showWeekend ?? false,
+    );
     this.state = { ...this.state, expandedDays: expanded ? new Set(dates) : new Set() };
     this.emit();
   }
@@ -505,6 +541,63 @@ export class PlannerStore {
     });
   }
 
+  updateDayNotes(dateKey: string, rawNotes: string): void {
+    const wk = this.state.activeWeekKey;
+    const prevRaw = this.state.data?.weeks[wk]?.days[dateKey]?.rawNotes ?? '';
+    this.lockSectionModeIfUnset(`notes:${dateKey}`, prevRaw);
+    this.mutateData((data) => {
+      const day = ensureDay(data, wk, dateKey);
+      day.rawNotes = rawNotes;
+      return { ...data };
+    });
+  }
+
+  addDayAttachment(
+    dateKey: string,
+    file: { name: string; mimeType: string; bytes: Uint8Array; caption?: string },
+  ): DayAttachmentMeta {
+    const id = makeAttachmentId();
+    const meta: DayAttachmentMeta = {
+      id,
+      name: file.name,
+      mimeType: file.mimeType || 'application/octet-stream',
+      sizeBytes: file.bytes.byteLength,
+      ...(file.caption ? { caption: file.caption } : {}),
+      addedAt: new Date().toISOString(),
+    };
+    this.attachments.set(id, file.bytes);
+    const wk = this.state.activeWeekKey;
+    this.mutateData((data) => {
+      const day = ensureDay(data, wk, dateKey);
+      day.attachments = [...(day.attachments ?? []), meta];
+      return { ...data };
+    });
+    return meta;
+  }
+
+  updateDayAttachmentCaption(dateKey: string, attachmentId: string, caption: string): void {
+    const wk = this.state.activeWeekKey;
+    this.mutateData((data) => {
+      const day = ensureDay(data, wk, dateKey);
+      day.attachments = (day.attachments ?? []).map((att) =>
+        att.id === attachmentId
+          ? { ...att, caption: caption.trim() || undefined }
+          : att,
+      );
+      return { ...data };
+    });
+  }
+
+  removeDayAttachment(dateKey: string, attachmentId: string): void {
+    this.attachments.delete(attachmentId);
+    const wk = this.state.activeWeekKey;
+    this.mutateData((data) => {
+      const day = ensureDay(data, wk, dateKey);
+      day.attachments = (day.attachments ?? []).filter((att) => att.id !== attachmentId);
+      return { ...data };
+    });
+  }
+
   setWeeklyItemStatus(lineIndex: number, status: TaskStatus): void {
     const wk = this.state.activeWeekKey;
     this.mutateData((data) => {
@@ -514,7 +607,12 @@ export class PlannerStore {
     });
   }
 
-  setDayItemStatus(dateKey: string, field: 'rawPlan' | 'rawEod', lineIndex: number, status: TaskStatus): void {
+  setDayItemStatus(
+    dateKey: string,
+    field: 'rawPlan' | 'rawEod',
+    lineIndex: number,
+    status: TaskStatus,
+  ): void {
     const wk = this.state.activeWeekKey;
     const mode = field === 'rawPlan' ? 'plan' : 'eod';
     this.mutateData((data) => {

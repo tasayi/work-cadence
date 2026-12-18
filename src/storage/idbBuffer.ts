@@ -78,12 +78,17 @@ async function idbDelete(key: string): Promise<void> {
   });
 }
 
-export async function saveEncryptedBuffer(envelopeText: string): Promise<void> {
-  await idbSet(KEY_ENCRYPTED_BUFFER, envelopeText);
+export async function saveEncryptedBuffer(bytes: Uint8Array): Promise<void> {
+  await idbSet(KEY_ENCRYPTED_BUFFER, bytes);
 }
 
-export async function loadEncryptedBuffer(): Promise<string | null> {
-  return idbGet<string>(KEY_ENCRYPTED_BUFFER);
+export async function loadEncryptedBuffer(): Promise<Uint8Array | null> {
+  const value = await idbGet<Uint8Array | ArrayBuffer | string>(KEY_ENCRYPTED_BUFFER);
+  if (!value) return null;
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (typeof value === 'string') return new TextEncoder().encode(value);
+  return null;
 }
 
 export async function clearEncryptedBuffer(): Promise<void> {

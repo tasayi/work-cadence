@@ -1,17 +1,111 @@
 import { formatShortDate, getTodayDateKey, getWeekdayName } from '../core/calendar';
+import { renderMarkdownToElement } from '../core/markdown';
 import {
   appendHeadingToSection,
   appendTaskToSection,
   normalizeSectionMarkdown,
   parseSection,
 } from '../core/parser';
+import type { DayAttachmentMeta } from '../core/types';
 import type { PlannerStore } from '../state/store';
+import { triggerBinaryDownload } from '../storage/fileAdapter';
 import { copyToClipboard, el, icons, projectToneClass } from './dom';
+
+const previewUrlCache = new Map<string, string>();
+const SOFT_FILE_WARN_BYTES = 10 * 1024 * 1024; // 10 MB soft warning
+
+function getOrCreatePreviewUrl(att: DayAttachmentMeta, bytes: Uint8Array): string {
+  const existing = previewUrlCache.get(att.id);
+  if (existing) return existing;
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return '';
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const url = URL.createObjectURL(new Blob([copy.buffer], { type: att.mimeType }));
+  previewUrlCache.set(att.id, url);
+  return url;
+}
+
+function revokePreviewUrl(id: string): void {
+  const existing = previewUrlCache.get(id);
+  if (existing && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(existing);
+  }
+  previewUrlCache.delete(id);
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function getFileExtension(name: string): string {
+  const idx = name.lastIndexOf('.');
+  if (idx < 0 || idx === name.length - 1) return 'FILE';
+  return name.slice(idx + 1).slice(0, 5).toUpperCase();
+}
+
+function getFileBadgeTone(ext: string): string {
+  if (['XLS', 'XLSX', 'CSV', 'ODS'].includes(ext)) return 'file-ext-sheet';
+  if (['DOC', 'DOCX', 'RTF', 'ODT'].includes(ext)) return 'file-ext-doc';
+  if (ext === 'PDF') return 'file-ext-pdf';
+  if (['TXT', 'MD', 'LOG', 'JSON'].includes(ext)) return 'file-ext-text';
+  if (['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'SVG'].includes(ext)) return 'file-ext-img';
+  return 'file-ext-other';
+}
+
+function openImageLightbox(name: string, src: string, caption?: string): void {
+  const close = () => {
+    window.removeEventListener('keydown', onKey);
+    backdrop.remove();
+  };
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape') close();
+  };
+  const backdrop = el(
+    'div',
+    {
+      class: 'modal-backdrop lightbox-backdrop',
+      'data-testid': 'image-lightbox',
+      on: { click: close },
+    },
+    el(
+      'div',
+      {
+        class: 'lightbox-panel',
+        on: { click: (ev) => ev.stopPropagation() },
+      },
+      el(
+        'div',
+        { class: 'card-header' },
+        el('div', { class: 'card-title-sm' }, name),
+        el('button', { type: 'button', class: 'btn btn-sm btn-ghost', on: { click: close } }, 'Close'),
+      ),
+      (() => {
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = caption || name;
+        img.className = 'lightbox-img';
+        return img;
+      })(),
+      caption ? el('div', { class: 'lightbox-caption' }, caption) : null,
+    ),
+  );
+  window.addEventListener('keydown', onKey);
+  document.body.appendChild(backdrop);
+}
 
 export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLElement {
   const state = store.getState();
   const weekKey = state.activeWeekKey;
-  const dayRec = state.data?.weeks[weekKey]?.days[dateKey] ?? { rawPlan: '', rawEod: '' };
+  const dayRec = state.data?.weeks[weekKey]?.days[dateKey] ?? {
+    rawPlan: '',
+    rawEod: '',
+    rawNotes: '',
+    attachments: [],
+  };
+  const rawNotes = dayRec.rawNotes ?? '';
+  const attachments = dayRec.attachments ?? [];
   const expanded = state.expandedDays.has(dateKey);
   const isToday = dateKey === getTodayDateKey();
 
@@ -59,6 +153,16 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
       ),
       adHocDone > 0
         ? el('span', { class: 'badge badge-done' }, `EOD +${adHocDone}`)
+        : null,
+      rawNotes.trim()
+        ? el('span', { class: 'badge badge-amber', 'data-testid': `day-note-badge-${dateKey}` }, 'Note')
+        : null,
+      attachments.length > 0
+        ? el(
+            'span',
+            { class: 'badge badge-violet', 'data-testid': `day-file-badge-${dateKey}` },
+            `${attachments.length} ${attachments.length === 1 ? 'file' : 'files'}`,
+          )
         : null,
     ),
   );
@@ -539,7 +643,262 @@ export function renderDayAccordion(store: PlannerStore, dateKey: string): HTMLEl
     );
   }
 
-  const body = el('div', { class: 'day-body' }, planBox, eodBox);
+  // --- NOTES & HIGHLIGHTS + ATTACHMENTS SUBSECTION ---
+  const notesSectionId = `notes:${dateKey}`;
+  const notesMode = store.getSectionMode(notesSectionId, rawNotes);
+
+  const fileInput = el('input', {
+    type: 'file',
+    class: 'sr-only',
+    'data-testid': `notes-file-input-${dateKey}`,
+    on: {
+      change: async () => {
+        const files = fileInput.files;
+        if (!files || files.length === 0) return;
+        for (const file of Array.from(files)) {
+          if (file.size > SOFT_FILE_WARN_BYTES) {
+            store.showToast(
+              `Attached large file (${formatBytes(file.size)}): ${file.name}. Keeping large files in .wpt increases save time.`,
+              'info',
+            );
+          }
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          store.addDayAttachment(dateKey, {
+            name: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            bytes,
+          });
+        }
+        fileInput.value = '';
+      },
+    },
+  });
+  fileInput.setAttribute('multiple', '');
+
+  const notesHeader = el(
+    'div',
+    { class: 'subsection-header' },
+    el(
+      'div',
+      { class: 'subsection-label' },
+      'Notes & Highlights',
+      el('span', { class: 'hint-text' }, '(Markdown reference log & files — not counted in tasks)'),
+    ),
+    el(
+      'div',
+      { class: 'row-gap' },
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'btn btn-sm',
+          'data-testid': `notes-attach-btn-${dateKey}`,
+          on: { click: () => fileInput.click() },
+        },
+        '+ Attach File',
+      ),
+      rawNotes.trim()
+        ? el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-sm btn-ghost',
+              on: {
+                click: async () => {
+                  const ok = await copyToClipboard(rawNotes);
+                  store.showToast(ok ? 'Notes Markdown copied' : 'Copy failed', ok ? 'success' : 'error');
+                },
+              },
+            },
+            icons.copy(),
+            'MD',
+          )
+        : null,
+      el(
+        'div',
+        { class: 'segmented' },
+        el(
+          'button',
+          {
+            type: 'button',
+            class: notesMode === 'edit' ? 'active' : '',
+            'data-testid': `notes-mode-edit-${dateKey}`,
+            on: { click: () => store.setSectionMode(notesSectionId, 'edit') },
+          },
+          'Write',
+        ),
+        el(
+          'button',
+          {
+            type: 'button',
+            class: notesMode === 'checklist' ? 'active' : '',
+            'data-testid': `notes-mode-preview-${dateKey}`,
+            on: { click: () => store.setSectionMode(notesSectionId, 'checklist') },
+          },
+          'Preview',
+        ),
+      ),
+    ),
+  );
+
+  const notesBox = el('div', { class: 'subsection-box notes-box' }, fileInput, notesHeader);
+
+  if (notesMode === 'edit') {
+    notesBox.appendChild(
+      el('textarea', {
+        class: 'notebook-textarea compact',
+        placeholder:
+          '## Highlight of the day\nRecord key decisions, references, meeting notes, or links (**Markdown** supported)...',
+        value: rawNotes,
+        'data-focus-key': notesSectionId,
+        'data-testid': `notes-textarea-${dateKey}`,
+        on: {
+          input: (ev) => {
+            store.updateDayNotes(dateKey, (ev.target as HTMLTextAreaElement).value);
+          },
+        },
+      }),
+    );
+    const tipRow = el(
+      'div',
+      { class: 'row-gap' },
+      el(
+        'span',
+        { class: 'hint-text' },
+        'Supports # headings, **bold**, *italic*, lists, > quotes, tables, `code`, and links. Files stay encrypted in the .wpt ZIP (excluded from AI analysis).',
+      ),
+      rawNotes.trim()
+        ? el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-sm btn-primary',
+              'data-testid': `notes-preview-cta-${dateKey}`,
+              on: { click: () => store.setSectionMode(notesSectionId, 'checklist') },
+            },
+            'Preview Markdown',
+          )
+        : null,
+    );
+    tipRow.style.marginTop = '7px';
+    tipRow.style.justifyContent = 'space-between';
+    notesBox.appendChild(tipRow);
+  } else {
+    if (!rawNotes.trim()) {
+      notesBox.appendChild(
+        el('div', { class: 'empty-state' }, 'No notes for this day yet. Switch to Write mode to add Markdown notes.'),
+      );
+    } else {
+      const preview = renderMarkdownToElement(rawNotes);
+      preview.setAttribute('data-testid', `notes-preview-${dateKey}`);
+      notesBox.appendChild(preview);
+    }
+  }
+
+  // Attachments grid (any file type: images preview inline, others show crisp file cards)
+  if (attachments.length > 0) {
+    const grid = el('div', { class: 'attachment-grid', 'data-testid': `attachments-grid-${dateKey}` });
+    for (const att of attachments) {
+      const bytes = store.getAttachmentBytes(att.id);
+      const isImage = att.mimeType.startsWith('image/');
+      const ext = getFileExtension(att.name);
+      const previewUrl = isImage && bytes ? getOrCreatePreviewUrl(att, bytes) : '';
+
+      const topVisual = isImage && previewUrl
+        ? (() => {
+            const img = document.createElement('img');
+            img.src = previewUrl;
+            img.alt = att.caption || att.name;
+            img.className = 'att-thumb';
+            return el(
+              'button',
+              {
+                type: 'button',
+                class: 'att-thumb-btn',
+                title: `View ${att.name}`,
+                'data-testid': `att-view-${att.id}`,
+                on: { click: () => openImageLightbox(att.name, previewUrl, att.caption) },
+              },
+              img,
+            );
+          })()
+        : el(
+            'div',
+            { class: `att-file-icon ${getFileBadgeTone(ext)}` },
+            ext,
+          );
+
+      const captionInput = el('input', {
+        type: 'text',
+        class: 'input att-caption-input',
+        placeholder: 'Add note/caption...',
+        value: att.caption ?? '',
+        'data-focus-key': `att-cap:${att.id}`,
+        'data-testid': `att-caption-${att.id}`,
+        on: {
+          change: (ev) => {
+            store.updateDayAttachmentCaption(dateKey, att.id, (ev.target as HTMLInputElement).value);
+          },
+        },
+      });
+
+      grid.appendChild(
+        el(
+          'div',
+          { class: 'att-card', 'data-testid': `att-card-${att.id}` },
+          topVisual,
+          el(
+            'div',
+            { class: 'att-meta' },
+            el('div', { class: 'att-name', title: att.name }, att.name),
+            el('div', { class: 'hint-text' }, formatBytes(att.sizeBytes)),
+            captionInput,
+            el(
+              'div',
+              { class: 'row-gap att-actions' },
+              el(
+                'button',
+                {
+                  type: 'button',
+                  class: 'btn btn-sm',
+                  disabled: !bytes,
+                  'data-testid': `att-download-${att.id}`,
+                  on: {
+                    click: () => {
+                      if (!bytes) {
+                        store.showToast('Attachment binary missing from database.', 'error');
+                        return;
+                      }
+                      triggerBinaryDownload(att.name, bytes, att.mimeType);
+                    },
+                  },
+                },
+                'Download',
+              ),
+              el(
+                'button',
+                {
+                  type: 'button',
+                  class: 'btn btn-sm btn-ghost btn-danger',
+                  'data-testid': `att-remove-${att.id}`,
+                  on: {
+                    click: () => {
+                      revokePreviewUrl(att.id);
+                      store.removeDayAttachment(dateKey, att.id);
+                    },
+                  },
+                },
+                'Remove',
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    notesBox.appendChild(grid);
+  }
+
+  const body = el('div', { class: 'day-body' }, planBox, eodBox, notesBox);
   card.appendChild(body);
   return card;
 }

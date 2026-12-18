@@ -22,6 +22,16 @@ describe('analytics', () => {
       '- [-] skipped task',
     ].join('\n');
     mon.rawEod = '- [x] work done for unrelated proj3\n- [x] training on pos';
+    mon.rawNotes = '- [ ] not a task\n### Highlight\nGood meeting';
+    mon.attachments = [
+      {
+        id: 'att-1',
+        name: 'notes.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 1024,
+        addedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ];
 
     const a = computeWeekAnalytics(ws, '2026-W51', false);
 

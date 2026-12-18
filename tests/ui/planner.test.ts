@@ -5,10 +5,10 @@ import type { MinimalFileHandle } from '../../src/storage/fileAdapter';
 import { mountApp } from '../../src/ui/app';
 
 function createTestStore() {
-  let buf: string | null = null;
+  let buf: Uint8Array | null = null;
   const driver: PersistenceDriver = {
-    saveBuffer: async (t) => {
-      buf = t;
+    saveBuffer: async (bytes) => {
+      buf = bytes;
     },
     loadBuffer: async () => buf,
     clearBuffer: async () => {
@@ -258,6 +258,61 @@ training on pos`;
     expect(store.getState().data?.weeks['2026-W51'].rawWeeklyPlan).toBe(
       'prep review\nRoadmap:\n- [ ] align Q1 milestones\nprj2\n- [ ] finalize specs',
     );
+
+    unmount();
+  });
+
+  it('renders Daily Notes Markdown Write/Preview and manages image & non-image attachments without affecting Plan %', async () => {
+    const root = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(root);
+
+    const store = createTestStore();
+    const unmount = mountApp(root, store);
+    await store.init();
+    await store.createWorkspace('TestPass#4');
+
+    const dk = '2026-12-18';
+    const notesTa = root.querySelector(`[data-testid="notes-textarea-${dk}"]`) as HTMLTextAreaElement;
+    expect(notesTa).not.toBeNull();
+    notesTa.focus();
+    notesTa.value = '#';
+    notesTa.dispatchEvent(new Event('input', { bubbles: true }));
+    // Still in Write mode after first character
+    const notesTa2 = root.querySelector(`[data-testid="notes-textarea-${dk}"]`) as HTMLTextAreaElement;
+    expect(notesTa2).not.toBeNull();
+    notesTa2.value = '## Highlight\nMet **client** team.';
+    notesTa2.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Preview Markdown renders formatted elements
+    (root.querySelector(`[data-testid="notes-mode-preview-${dk}"]`) as HTMLButtonElement).click();
+    const preview = root.querySelector(`[data-testid="notes-preview-${dk}"]`);
+    expect(preview?.querySelector('h2')?.textContent).toBe('Highlight');
+    expect(preview?.querySelector('strong')?.textContent).toBe('client');
+
+    // Attach Excel file and PNG image
+    const xlsxMeta = store.addDayAttachment(dk, {
+      name: 'summary.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+    });
+    const pngMeta = store.addDayAttachment(dk, {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    });
+
+    expect(root.querySelector(`[data-testid="day-note-badge-${dk}"]`)?.textContent).toBe('Note');
+    expect(root.querySelector(`[data-testid="day-file-badge-${dk}"]`)?.textContent).toBe('2 files');
+    expect(root.querySelector(`[data-testid="att-card-${xlsxMeta.id}"]`)?.textContent).toContain('XLSX');
+    expect(root.querySelector(`[data-testid="att-card-${pngMeta.id}"]`)?.textContent).toContain('photo.png');
+
+    // Remove xlsx attachment updates badge
+    (root.querySelector(`[data-testid="att-remove-${xlsxMeta.id}"]`) as HTMLButtonElement).click();
+    expect(root.querySelector(`[data-testid="day-file-badge-${dk}"]`)?.textContent).toBe('1 file');
+
+    // Plan badge unaffected by notes/attachments
+    expect(root.querySelector(`[data-testid="day-card-${dk}"]`)?.textContent).toContain('No plan');
 
     unmount();
   });

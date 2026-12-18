@@ -62,7 +62,7 @@ export function buildAiDigestMarkdown(data: WorkspaceData, options: AiDigestOpti
     const dates = getWeekDates(weekKey, true);
     for (const dateKey of dates) {
       const day = week.days[dateKey];
-      if (!day || (!day.rawPlan.trim() && !day.rawEod.trim())) continue;
+      if (!day || (!day.rawPlan.trim() && !day.rawEod.trim() && !(day.rawNotes ?? '').trim())) continue;
 
       const planItems = parseSection(day.rawPlan, { mode: 'plan', weekKey, dateKey }).items.filter(
         (i) => matchesProject(i, projectFilter),
@@ -70,7 +70,8 @@ export function buildAiDigestMarkdown(data: WorkspaceData, options: AiDigestOpti
       const eodItems = parseSection(day.rawEod, { mode: 'eod', weekKey, dateKey }).items.filter(
         (i) => matchesProject(i, projectFilter),
       );
-      if (planItems.length === 0 && eodItems.length === 0) continue;
+      const notesText = (!projectFilter || projectFilter === 'all') ? (day.rawNotes ?? '').trim() : '';
+      if (planItems.length === 0 && eodItems.length === 0 && !notesText) continue;
 
       out.push(`## ${getWeekdayName(dateKey)}, ${formatShortDate(dateKey)} (${dateKey})`);
       if (planItems.length > 0) {
@@ -93,6 +94,10 @@ export function buildAiDigestMarkdown(data: WorkspaceData, options: AiDigestOpti
           const mark = item.status === 'done' ? '[x]' : '[ ]';
           out.push(`- ${mark} [${item.project}] ${item.text}`);
         }
+      }
+      if (notesText) {
+        out.push('### Notes / Highlights');
+        out.push(notesText);
       }
       out.push('');
     }
@@ -119,19 +124,20 @@ export function buildAiDigestJson(data: WorkspaceData, options: AiDigestOptions)
             matchesProject(i, projectFilter),
           )
         : [];
-      const days: Record<string, { plan: ParsedItem[]; eod: ParsedItem[] }> = {};
+      const days: Record<string, { plan: ParsedItem[]; eod: ParsedItem[]; notes?: string }> = {};
       if (week) {
         for (const dateKey of getWeekDates(weekKey, true)) {
           const d = week.days[dateKey];
-          if (!d || (!d.rawPlan.trim() && !d.rawEod.trim())) continue;
+          if (!d || (!d.rawPlan.trim() && !d.rawEod.trim() && !(d.rawNotes ?? '').trim())) continue;
           const plan = parseSection(d.rawPlan, { mode: 'plan', weekKey, dateKey }).items.filter(
             (i) => matchesProject(i, projectFilter),
           );
           const eod = parseSection(d.rawEod, { mode: 'eod', weekKey, dateKey }).items.filter((i) =>
             matchesProject(i, projectFilter),
           );
-          if (plan.length > 0 || eod.length > 0) {
-            days[dateKey] = { plan, eod };
+          const notes = (!projectFilter || projectFilter === 'all') ? (d.rawNotes ?? '').trim() : '';
+          if (plan.length > 0 || eod.length > 0 || notes) {
+            days[dateKey] = notes ? { plan, eod, notes } : { plan, eod };
           }
         }
       }
