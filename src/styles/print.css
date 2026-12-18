@@ -1,0 +1,19 @@
+@media print {
+  .topbar,
+  .task-actions,
+  .quick-add-row,
+  .toast,
+  .btn,
+  .segmented {
+    display: none !important;
+  }
+
+  body,
+  .app-shell,
+  .card,
+  .day-card {
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+}
