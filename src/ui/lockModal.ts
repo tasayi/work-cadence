@@ -1,6 +1,6 @@
 import type { PlannerStore } from '../state/store';
 import { hasFileSystemAccess, pickOpenWptFile, pickSaveWptHandle } from '../storage/fileAdapter';
-import { el } from './dom';
+import { BRAND_NAME, BRAND_TAGLINE, brandLogoSvg, el } from './dom';
 
 export function renderLockScreen(store: PlannerStore): HTMLElement {
   const state = store.getState();
@@ -19,12 +19,22 @@ export function renderLockScreen(store: PlannerStore): HTMLElement {
       el(
         'div',
         null,
-        el('div', { class: 'brand' }, el('span', { class: 'brand-dot' }), 'workPlanntrack'),
+        el(
+          'div',
+          { class: 'brand brand-hero' },
+          brandLogoSvg(40),
+          el(
+            'div',
+            null,
+            el('div', { class: 'brand-hero-name' }, BRAND_NAME),
+            el('div', { class: 'brand-hero-tagline' }, BRAND_TAGLINE),
+          ),
+        ),
         el('h1', { class: 'lock-title' }, activeTab === 'unlock' ? 'Unlock Workspace' : 'Create Encrypted Workspace'),
         el(
           'p',
           { class: 'lock-sub' },
-          'Offline-first AES-256-GCM encrypted planner. Your notes stay human-opaque on disk and AI-readable via tools/wpt-read.mjs.',
+          'Offline AES-256-GCM encrypted storage (.wpt) — human-opaque on disk and AI-readable via tools/wpt-read.mjs.',
         ),
       ),
     );

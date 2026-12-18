@@ -256,7 +256,7 @@ function formatOutput(data, opts) {
     );
   }
 
-  const lines = ['# workPlanntrack Export'];
+  const lines = ['# Work Cadence Export'];
   for (const w of resultWeeks) {
     lines.push('', `## ${w.weekKey}`);
     lines.push(

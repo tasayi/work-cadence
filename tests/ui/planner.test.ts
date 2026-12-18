@@ -33,12 +33,17 @@ describe('UI integration (jsdom)', () => {
     const unmount = mountApp(root, store);
     await store.init();
 
-    // Lock screen visible
+    // Lock screen visible with Work Cadence branding & Logo B SVG
     expect(root.querySelector('.lock-screen')).not.toBeNull();
+    expect(root.textContent).toContain('Work Cadence');
+    expect(root.textContent).toContain('Weekly-to-daily work rhythm, effortlessly tracked.');
+    expect(root.querySelector('.brand-logo')).not.toBeNull();
 
     // Create encrypted workspace
     await store.createWorkspace('TestPass#1');
     expect(root.querySelector('.topbar')).not.toBeNull();
+    expect(root.querySelector('.topbar .brand-logo')).not.toBeNull();
+    expect(root.querySelector('.topbar')?.textContent).toContain('Work Cadence');
     expect(root.querySelector('.weekly-card')).not.toBeNull();
 
     // Quick Paste Notes modal flow
@@ -113,7 +118,7 @@ training on pos`;
     // AI & Data view
     (root.querySelector('[data-testid="nav-ai"]') as HTMLButtonElement).click();
     expect(root.textContent).toContain('tools/wpt-read.mjs');
-    expect(root.textContent).toContain('workPlanntrack — AI Analysis Request');
+    expect(root.textContent).toContain('Work Cadence — AI Analysis Request');
 
     unmount();
   });

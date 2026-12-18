@@ -1,6 +1,8 @@
-# workPlanntrack
+# Work Cadence
 
-Offline-first, zero-server **Weekly → Daily Work Planner & Tracker** compiled into a single self-contained [`dist/app.html`](dist/app.html) file.
+> Weekly-to-daily work rhythm, effortlessly tracked.
+
+Offline-first, zero-server **Weekly → Daily Work Planner & Tracker** compiled into a single self-contained [`dist/app.html`](dist/app.html) file. (Internal `.wpt` envelope & schema remain 100% backward compatible with `workPlanntrack` files.)
 
 ## Highlights
 - **Zero-server deployment**: Open `dist/app.html` directly in any modern browser (no local server, no cloud accounts, zero external CDN requests).

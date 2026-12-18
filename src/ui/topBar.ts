@@ -2,7 +2,7 @@ import { formatWeekRangeLabel, parseWeekKey } from '../core/calendar';
 import type { ViewId } from '../core/types';
 import type { PlannerStore } from '../state/store';
 import { renderCalendarPopover } from './calendarPopover';
-import { el, icons } from './dom';
+import { BRAND_NAME, brandLogoSvg, el, icons } from './dom';
 
 const NAV_TABS: Array<{ id: ViewId; label: string }> = [
   { id: 'planner', label: 'Planner' },
@@ -163,7 +163,7 @@ export function renderTopBar(store: PlannerStore): HTMLElement {
       el(
         'div',
         { class: 'brand-group' },
-        el('div', { class: 'brand' }, el('span', { class: 'brand-dot' }), 'workPlanntrack'),
+        el('div', { class: 'brand' }, brandLogoSvg(28), BRAND_NAME),
         weekNav,
       ),
       navTabs,

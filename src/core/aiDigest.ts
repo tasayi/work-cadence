@@ -19,7 +19,7 @@ export function buildAiDigestMarkdown(data: WorkspaceData, options: AiDigestOpti
   const out: string[] = [];
 
   if (includeInstructions) {
-    out.push('# workPlanntrack — AI Analysis Request');
+    out.push('# Work Cadence — AI Analysis Request');
     out.push(
       'Analyze the work log below and provide: (1) Executive summary of completed work, (2) Key blockers & repeatedly carried-forward items, (3) Project-wise progress assessment, (4) Actionable follow-ups grouped by team member, and (5) Suggested top priorities for next week.',
     );

@@ -12,7 +12,7 @@ describe('aiDigest', () => {
     mon.rawEod = '- [x] work done for unrelated proj3';
 
     const md = buildAiDigestMarkdown(ws, { weekKeys: ['2026-W51'] });
-    expect(md).toContain('# workPlanntrack — AI Analysis Request');
+    expect(md).toContain('# Work Cadence — AI Analysis Request');
     expect(md).toContain('## Top-Level Weekly Plan');
     expect(md).toContain('[prj1] call vendor');
     expect(md).toContain('[proj3] work done for unrelated proj3');

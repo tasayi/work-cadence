@@ -77,7 +77,7 @@ export function mountApp(root: HTMLElement, store: PlannerStore): () => void {
 
     if (!state.initialized) {
       root.innerHTML = '';
-      root.appendChild(el('div', { class: 'lock-screen' }, el('div', { class: 'hint-text' }, 'Loading workPlanntrack...')));
+      root.appendChild(el('div', { class: 'lock-screen' }, el('div', { class: 'hint-text' }, 'Loading Work Cadence...')));
       return;
     }
 

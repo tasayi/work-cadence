@@ -82,6 +82,75 @@ export const icons = {
   paste: () => svgIcon('M9 3h6v3H9zM5 5h4M15 5h4v16H5V5z', 13),
 };
 
+export const BRAND_NAME = 'Work Cadence';
+export const BRAND_TAGLINE = 'Weekly-to-daily work rhythm, effortlessly tracked.';
+
+let brandSvgSeq = 0;
+
+/** Inline SVG mark: Concept B — Carry-Forward Arc looping into a completion check. */
+export function brandLogoSvg(size = 26): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const uid = ++brandSvgSeq;
+  const g1Id = `wc-arc-${uid}`;
+  const g2Id = `wc-chk-${uid}`;
+
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 48 48');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('class', 'brand-logo');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const defs = document.createElementNS(ns, 'defs');
+  const makeGrad = (id: string, x1: string, y1: string, x2: string, y2: string, c1: string, c2: string) => {
+    const g = document.createElementNS(ns, 'linearGradient');
+    g.setAttribute('id', id);
+    g.setAttribute('x1', x1);
+    g.setAttribute('y1', y1);
+    g.setAttribute('x2', x2);
+    g.setAttribute('y2', y2);
+    g.setAttribute('gradientUnits', 'userSpaceOnUse');
+    const s1 = document.createElementNS(ns, 'stop');
+    s1.setAttribute('offset', '0%');
+    s1.setAttribute('stop-color', c1);
+    const s2 = document.createElementNS(ns, 'stop');
+    s2.setAttribute('offset', '100%');
+    s2.setAttribute('stop-color', c2);
+    g.append(s1, s2);
+    return g;
+  };
+
+  defs.appendChild(makeGrad(g1Id, '6', '10', '40', '38', '#6366f1', '#2563eb'));
+  defs.appendChild(makeGrad(g2Id, '16', '12', '42', '36', '#0d9488', '#10b981'));
+  svg.appendChild(defs);
+
+  const bg = document.createElementNS(ns, 'rect');
+  bg.setAttribute('x', '2');
+  bg.setAttribute('y', '2');
+  bg.setAttribute('width', '44');
+  bg.setAttribute('height', '44');
+  bg.setAttribute('rx', '12');
+  bg.setAttribute('fill', '#181f33');
+  svg.appendChild(bg);
+
+  const makePath = (d: string, stroke: string, width: string, join?: string) => {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('stroke', stroke);
+    p.setAttribute('stroke-width', width);
+    p.setAttribute('stroke-linecap', 'round');
+    if (join) p.setAttribute('stroke-linejoin', join);
+    return p;
+  };
+
+  svg.appendChild(makePath('M11 26C11 17.7 17.4 11.5 25.5 11.5C30.4 11.5 34.7 13.7 37.2 17.3', `url(#${g1Id})`, '5.5'));
+  svg.appendChild(makePath('M31.5 16.5L37.6 17.8L36.2 11.5', '#60a5fa', '3.6', 'round'));
+  svg.appendChild(makePath('M14.5 29.5L21.5 36.2L36.5 22.8', `url(#${g2Id})`, '5.5', 'round'));
+
+  return svg;
+}
+
 export function projectToneClass(project: string): string {
   const key = project.trim().toLowerCase();
   if (!key || key === 'general' || key === 'weekly') return 'proj-tone-0';
